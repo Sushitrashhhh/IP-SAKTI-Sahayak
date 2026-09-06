@@ -1,7 +1,7 @@
 # IP-SAKTI Sahayak — judge demo script
 
 Every question below was run end to end against this machine's stack
-(`qwen2.5:1.5b` via Ollama, **3094 provisions across 29 instruments**, 14/14
+(`qwen2.5:1.5b` via Ollama, **3491 provisions across 35 instruments**, 14/14
 rules verified) and the observed behaviour is written next to it. Timings are
 from that run — a cold first question costs more, so do the pre-flight.
 
@@ -25,7 +25,7 @@ python cli.py serve                 # web chat UI at http://127.0.0.1:8000
 Then, in order:
 
 1. Open `http://127.0.0.1:8000` and **hard-refresh** (Ctrl+Shift+R).
-2. Check the header badge reads `3094 provisions · 14/14 rules verified` on the
+2. Check the header badge reads `3491 provisions · 14/14 rules verified` on the
    first line and `qwen2.5:1.5b · runs offline` on the second. A **red dot**
    means Ollama isn't up — the app still works, but it will quote provisions
    extractively instead of writing prose.
@@ -85,6 +85,26 @@ one command away:
 ollama pull gemma3:4b        # then restart the server
 ```
 
+**If a judge asks about Bhashini** — and for a Ministry of Ayush panel one
+will — it is wired in, and the answer worth giving is *why it is off by
+default*:
+
+```
+python cli.py bhashini                       # which of three states it is in
+BHASHINI_USER_ID=... BHASHINI_API_KEY=... python cli.py serve
+```
+
+With credentials set, both directions of translation route through Bhashini's
+IndicTrans2 models instead of the local one, and the status line changes from
+`runs offline` to `translation via Bhashini`. *Say:* "it is the one path in
+this system that sends text off the machine, so it is off unless somebody
+configures it and the UI always says which. And it gets no exemption from the
+guards — a Bhashini translation that drops a section number or a citation
+marker is discarded exactly like a local model's. The section numbers are
+masked out before the text is even sent, because a good translator will
+faithfully translate 'Section 21' into Tamil, and a user who writes that on a
+form has been harmed by the translation."
+
 ### Q3 — it refuses instead of improvising ⭐ *the most important question*
 
 > **what is the EPO opposition period**
@@ -117,7 +137,7 @@ Expect, in about **0.1 seconds** — no LLM involved, this is the rule engine:
 - **Resolved:** amla → *Emblica officinalis*, haritaki → *Terminalia chebula*,
   bibhitaki → *Terminalia bellirica*
 - **4 blockers · 2 warnings · 1 opportunity · 4 obligations**, C-BOM digest
-  `c32de2b3af1d5493`
+  `6423d693a3c78b5d`
 - Blockers across **all four lanes**:
   - `ACCESS` — Biological Diversity Act **s.6(1)** (NBA approval before an IPR application)
   - `BRAND` — Drugs and Magic Remedies Act **s.3(d) read with the Schedule** (diabetes is a scheduled disease)
@@ -168,16 +188,16 @@ in for a statute."
 
 ## 3. Backup questions (all measured, safe to ask)
 
-| Question | What comes back | Groundedness |
-|---|---|---|
-| **What does Section 7 of the Biological Diversity Act require?** | Quotes s.7 prior-intimation duty correctly | **1.00** |
-| **I am a vaidya, do I need to inform the state biodiversity board** | Correct: only for commercial utilisation / bio-survey | **1.00** |
-| **What is the TKDL and how is it used against patent applications?** | TKDL as defensive prior art, cites the TKDL document | **1.00** |
-| **Must I disclose the source and geographical origin of biological material in my patent specification?** | Yes, cites Patents Act s.10 | **1.00** |
-| **What is benefit sharing under Section 21 of the Biological Diversity Act?** | Equitable sharing, cites BDA s.21 | 0.75 |
-| **What is prior art and how does traditional knowledge count as prior art?** | Cites the TKDL document (flagged as background) | 0.83 |
-| **What licence do I need to manufacture an ayurvedic drug?** | Concrete: **Form 25-D**, fee, cites Drugs & Cosmetics Act | 0.33 |
-| **how do I file a patent in Japan** | Instant abstention naming Japan | — (abstains) |
+| Question                                                                                                        | What comes back                                                | Groundedness   |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | -------------- |
+| **What does Section 7 of the Biological Diversity Act require?**                                          | Quotes s.7 prior-intimation duty correctly                     | **1.00** |
+| **I am a vaidya, do I need to inform the state biodiversity board**                                       | Correct: only for commercial utilisation / bio-survey          | **1.00** |
+| **What is the TKDL and how is it used against patent applications?**                                      | TKDL as defensive prior art, cites the TKDL document           | **1.00** |
+| **Must I disclose the source and geographical origin of biological material in my patent specification?** | Yes, cites Patents Act s.10                                    | **1.00** |
+| **What is benefit sharing under Section 21 of the Biological Diversity Act?**                             | Equitable sharing, cites BDA s.21                              | 0.75           |
+| **What is prior art and how does traditional knowledge count as prior art?**                              | Cites the TKDL document (flagged as background)                | 0.83           |
+| **What licence do I need to manufacture an ayurvedic drug?**                                              | Concrete:**Form 25-D**, fee, cites Drugs & Cosmetics Act | 0.33           |
+| **how do I file a patent in Japan**                                                                       | Instant abstention naming Japan                                | — (abstains)  |
 
 ### Alternative compiles, if a judge wants to drive
 
@@ -203,18 +223,17 @@ single most likely way to fumble the compile demo live.
 SIH26045 requires the national and international regimes to be answerable and
 **kept visibly separate so answers are never conflated**. Both layers are now
 ingested, retrieved separately, and every answer carries a layer badge —
-`India layer — national law` or `International layer — treaty & foreign
-regulator` — plus a jurisdiction tag on each citation (`WTO`, `CBD`, `WIPO`,
+`India layer — national law` or `International layer — treaty & foreign regulator` — plus a jurisdiction tag on each citation (`WTO`, `CBD`, `WIPO`,
 `PCT`, `US`).
 
 All four below were measured end to end.
 
-| Question | What comes back | Groundedness |
-|---|---|---|
-| **what does the Nagoya Protocol require for benefit sharing** | `INTL` badge; **Nagoya Protocol Article 7 and Article 5** (`CBD`) — and *not* BDA s.21, which is the point | **1.00** ⭐ |
-| **can I file a PCT application for my formulation** | `INTL`; **PCT Article 11 and Article 25** (`PCT`) | 0.75 |
-| **what is the new WIPO treaty on genetic resources and traditional knowledge** | `INTL`; **WIPO GRATK Treaty Article 3** (`WIPO`) — quotes the disclosure duty: country of origin, and the Indigenous Peoples or local community | 0.67 |
-| **is India obliged under TRIPS to allow patents on plants** | `INTL`; **TRIPS Article 27** (`WTO`) | 0.60 |
+| Question                                                                             | What comes back                                                                                                                                            | Groundedness      |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| **what does the Nagoya Protocol require for benefit sharing**                  | `INTL` badge; **Nagoya Protocol Article 7 and Article 5** (`CBD`) — and *not* BDA s.21, which is the point                                    | **1.00** ⭐ |
+| **can I file a PCT application for my formulation**                            | `INTL`; **PCT Article 11 and Article 25** (`PCT`)                                                                                                | 0.75              |
+| **what is the new WIPO treaty on genetic resources and traditional knowledge** | `INTL`; **WIPO GRATK Treaty Article 3** (`WIPO`) — quotes the disclosure duty: country of origin, and the Indigenous Peoples or local community | 0.67              |
+| **is India obliged under TRIPS to allow patents on plants**                    | `INTL`; **TRIPS Article 27** (`WTO`)                                                                                                             | 0.60              |
 
 **Do this on the Nagoya question**, it is the best 20 seconds in the demo:
 
@@ -254,6 +273,7 @@ Run it as a three-turn conversation. Timing is instant — no model is involved.
 findings you now get a **Classification** block in amber:
 
 > **Classification — one thing still needed**
+>
 > 1. Is both the formula and the method of preparation taken from a classical
 >    text listed in the First Schedule (for example the Ayurvedic Formulary of
 >    India), or is the combination your own?
@@ -320,6 +340,112 @@ and must be confirmed against the regulation itself."*
 
 ---
 
+## 3d. The knowledge graph ⭐ *20 seconds, and it lands*
+
+SIH26045 asks for "a relational knowledge graph" to deepen multi-step
+reasoning. This is the question it answers that retrieval structurally cannot.
+
+> **how does the Nagoya Protocol connect to the Biological Diversity Act**
+
+Instant — **no model in this path at all**. You get a walk:
+
+```
+Nagoya Protocol on Access to Genetic Resources…
+  → contains  … — Article 5
+  → is given domestic effect in India by  The Biological Diversity Act, 2002 — Section 21
+      The Protocol's fair-and-equitable benefit-sharing obligation is discharged
+      in India through Section 21, under which the National Biodiversity
+      Authority determines benefit sharing as a condition of approval.
+      [The_Biological_Diversity_Act_2002.pdf p.10]
+  → is a provision of  The Biological Diversity Act, 2002
+  ! This walk crosses the India / international boundary. The layers are
+    separate authorities: the treaty binds India as a State, the Indian
+    provision is what binds you.
+```
+
+*Say:* "no single provision answers that question, so no retriever can. The
+edge that carries it is one of thirteen curated links, and it is held to exactly
+the same gate as a rule — both endpoints must exist in the corpus and the
+anchor phrase must be verbatim in the primary source. `python cli.py graph
+--stats` prints any that fail. Right now: none."
+
+Also try **what is the relationship between TRIPS and the Patents Act** —
+lands on TRIPS Article 27 → Patents Act s.3, which is the s.3(p) bar.
+
+**If a judge asks whether the graph can invent a connection:** almost every one
+of the 4,643 edges is *derived* — a provision belongs to its instrument, a rule
+cites what its anchor-verified YAML declares, a provision cross-refers to
+section numbers in its own text. Only thirteen are authored, and those are
+anchor-verified. The graph rearranges facts the system already had to prove.
+
+## 3e. Orchestration — one question, two authorities, never merged
+
+> **what does the Nagoya Protocol require for benefit sharing and what must I do in India under the Biological Diversity Act**
+
+Expect two numbered sections, each with its own layer badge, its own
+groundedness and its own citations — `[1/2]` international (Nagoya Articles 5
+and 7, `CBD`), `[2/2]` India (Biological Diversity Act). It closes with: *"The
+sections above are separate authorities and were retrieved separately."*
+
+Open the collapsible **plan** block underneath. It shows both steps, why the
+planner chose each, which layer each resolved to and what each cited.
+
+*Say:* "single-shot retrieval has to pick one layer — that is the pre-filter
+doing its job. This question needs both, so it is decomposed at its own
+conjunction and each half is retrieved, gated and cited separately. No sentence
+in that output spans two steps, which is the mechanical reason it cannot merge
+a treaty article and an Indian section into one claim. And the plan is built in
+full before anything runs — `python cli.py plan "…" --dry-run` prints it
+without executing it, so there is no agent loop that can fail to terminate."
+
+## 3f. Escalation to a human ⭐ *the answer to "what happens when it's out of its depth"*
+
+Right after the Q4 compile, type:
+
+> **escalate**
+
+You get a referral packet with a reference id, the reasons in plain sentences
+(not enum names), the offices to take it to — **each with the provision that
+establishes it** — what the system determined, what it could **not** determine
+and why, and the authority relied on.
+
+Then:
+
+> **escalate without the formulation**
+
+Same packet, new reference, and the product name, the ingredient names as typed
+and their resolved botanical names are gone from **every line** — including out
+of the rule statements, which interpolate the taxa. The banner says what
+redaction does *not* remove, too.
+
+*Say:* "escalation is not a contact-us button. Nothing is transmitted — the
+packet is generated for you to carry, which is the same promise as the rest of
+the session. And no model decided to escalate: a blocker exists, a category is
+still open, a taxon did not resolve. Those are facts the system already had."
+
+*If asked about contact details:* they ship unset on purpose. "Take this to a
+patent agent registered under Section 126" is durable and checkable; a phone
+number a prototype invented is neither. `python cli.py facilitators` shows all
+12 routes and their verification state.
+
+## 3g. It remembers the last three turns
+
+> **What's the difference between a patent, GI, and trademark for an Ayurvedic product?**
+
+then, immediately:
+
+> **what are their pros and cons**
+
+Expect the header line *"Read as a follow-up to: …"*, and an answer citing **GI
+Act s.9, Trade Marks Act s.9 and Patents Act s.3** at groundedness ~0.83.
+
+*Say:* "'their' names nothing. Retrieved cold that question scores zero and the
+assistant abstains. It reaches back through the last three substantive
+questions — skipping the follow-ups between them, or a chain of pronouns would
+crowd out the subject — and carries forward the *statutory* vocabulary of the
+concepts those turns matched. And it prints what it assumed, because resolving
+a pronoun is a guess and a guess you can't see is one you can't correct."
+
 ## 3c. The polarity guard
 
 > **Do I need approval from the National Biodiversity Authority before applying for a patent?**
@@ -364,11 +490,12 @@ It abstains and names the reason — Q3. It does not assemble an answer from
 loosely related provisions.
 
 **"Is this just ChatGPT with a system prompt?"**
-No, and the compile is the proof: 1712 provisions ingested from primary-source
+No, and the compile is the proof: 3,491 provisions ingested from primary-source
 PDFs with page numbers, 14 deterministic rules (all 14 verified against the
 statutory text), and the compile path returns in ~0.1s **without calling a
 language model at all**. The model only phrases answers on the ask path; it
-never decides a finding.
+never decides a finding. Three more paths added since — the knowledge graph,
+the escalation packet and the orchestrator's plan — call no model either.
 
 **"Does it need the internet? Where does my formulation go?"**
 Nothing leaves the machine — the model runs locally under Ollama. Chat sessions
@@ -384,20 +511,24 @@ machine).
 
 **"Is it reproducible?"**
 Yes — every compile emits a C-BOM digest over the findings. Same facts, same
-digest (`c32de2b3af1d5493` for the Q4 formulation, every time); patch a fact and
+digest (`6423d693a3c78b5d` for the Q4 formulation, every time); patch a fact and
 the digest changes. You can re-run Q4 to show the same digest twice.
 
 **"Which laws are in there?"**
-**22 instruments, 2,178 provisions**, in two separately-retrieved layers.
+**35 instruments, 3,491 provisions**, in two separately-retrieved layers
+(India 2,387 · WHO 684 · PCT 213 · CBD 79 · WTO 73 · US 34 · WIPO 21).
 
-*India (1,758):* Patents Act 1970, Patents Rules 2003 **and the Patents
+*India (2,387):* Patents Act 1970, Patents Rules 2003 **and the Patents
 (Amendment) Rules 2024**, Drugs & Cosmetics Act 1940 & Rules 1945, Trade Marks
-Act 1999, GI Act 1999, Biological Diversity Act 2002, Copyright Rules 1957,
-Plant Varieties & Farmers' Rights Act 2001, Drugs and Magic Remedies Act 1954 —
-plus the TKDL documentation and the AYUSH primers (Ayurveda / Unani / Siddha /
-Sowa-Rigpa), which are rank-separated as background rather than law.
+Act 1999, GI Act 1999, Copyright Act 1957 & Rules, Designs Act 2000,
+Plant Varieties & Farmers' Rights Act 2001, Drugs and Magic Remedies Act 1954,
+the **Biological Diversity Act 2002 with the 2023 Amendment Act and the 2024
+Rules**, and the whole **food layer** — Food Safety and Standards Act 2006 and
+the FSSAI regulations on Ayurveda Aahara, nutraceuticals, and advertising and
+claims — plus the TKDL documentation and the AYUSH primers (Ayurveda / Unani /
+Siddha / Sowa-Rigpa), which are rank-separated as background rather than law.
 
-*International (420):* **TRIPS** (73 Articles), the **Convention on Biological
+*International + WHO (1,104):* **TRIPS** (73 Articles), the **Convention on Biological
 Diversity** (43), the **Nagoya Protocol** (36), the **WIPO GRATK Treaty 2024**
 (21), the **PCT** (69) and its **Regulations** (144), and **US FDA
 botanical-drug guidance** (34 pages).
@@ -407,14 +538,17 @@ articles, the Nagoya Protocol 36, the PCT 69. That is the check that the parser
 read the treaty and not its table of contents.
 
 **"What's missing?"** Answer it straight, it lands better than hedging: the
-Designs Act, the Copyright Act itself (we hold only the Rules), the Biological
-Diversity Amendment 2023 and Rules 2024, the FSSAI Ayurveda-Aahar regulations,
-and the Madrid / Hague / Budapest treaties. Every one is a public PDF and the
-ingest is one registry entry plus a re-run —
+Designs Rules 2001, the Madrid / Hague / Budapest treaties, case law and
+registry records. Every one is a public PDF and the ingest is one registry
+entry plus a re-run —
 [SIH26045-problem-statement-alignment.md](SIH26045-problem-statement-alignment.md)
-lists the exact sources. The formulation-classification flow the PS describes
-(classical / patent-or-proprietary / new drug / phytopharmaceutical /
-Ayurveda-Aahar / cosmetic) is the largest piece not yet built.
+lists the exact sources. On the software side: the escalation directory ships
+without per-office contact details because those are deployment configuration
+rather than something a prototype should invent, and the corpus holds the 2002
+Biological Diversity Act and the 2023 amendment as two records rather than one
+consolidated text — because nobody published a consolidation, and writing one
+would mean citing a text Parliament never enacted. The graph joins them with an
+`AMENDED_BY` edge so a reader is shown both.
 
 **"Is this legal advice?"**
 No — the footer says so, and say it out loud once: informational compliance
@@ -429,13 +563,13 @@ The citation gate protects the *citations*, not the local model's phrasing. When
 retrieval lands on the wrong section, a 1.5B model can still write a confident
 wrong sentence — and on these specific questions, it does.
 
-| Don't ask | What actually happens |
-|---|---|
-| *What does Section 3(p) of the Patents Act say?* | Retrieves ss.162/64/49, not s.3 — the answer is about revocation and is **wrong**, even though the groundedness pill reads 1.00. **Use Q2 instead**, which reaches s.3(p) correctly. |
-| *Who can apply for a patent in India?* | Answers about s.39 foreign filing instead. Wrong question answered. |
-| *What is a mere admixture under Section 3(e)?* | Groundedness **0.00**, cites the AYUSH primers. **The Q4 compile states the s.3(e) finding properly** — use that. |
-| *Can I register a geographical indication for a herbal product?* | Returns a dangling fragment starting "Additionally, generic names…". |
-| *What is the term of a patent in India?* | Right answer, but cites the AYUSH primers alongside the Act — looks sloppy on screen. |
+| Don't ask                                                          | What actually happens                                                                                                                                                                            |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| *What does Section 3(p) of the Patents Act say?*                 | Retrieves ss.162/64/49, not s.3 — the answer is about revocation and is**wrong**, even though the groundedness pill reads 1.00. **Use Q2 instead**, which reaches s.3(p) correctly. |
+| *Who can apply for a patent in India?*                           | Answers about s.39 foreign filing instead. Wrong question answered.                                                                                                                              |
+| *What is a mere admixture under Section 3(e)?*                   | Groundedness**0.00**, cites the AYUSH primers. **The Q4 compile states the s.3(e) finding properly** — use that.                                                                    |
+| *Can I register a geographical indication for a herbal product?* | Returns a dangling fragment starting "Additionally, generic names…".                                                                                                                            |
+| *What is the term of a patent in India?*                         | Right answer, but cites the AYUSH primers alongside the Act — looks sloppy on screen.                                                                                                           |
 
 **Five questions came off this list** and are now safe to ask:
 

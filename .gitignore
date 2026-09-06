@@ -20,3 +20,16 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
+
+# Built artifacts. All three are regenerated from tracked source, so the file
+# on disk is never the authority:
+#   python scripts/build_documentation_pdf.py
+#   python scripts/build_briefing_pdf.py
+#   python scripts/build_architecture_diagrams.py
+#   python scripts/build_presentation_flow_diagram.py
+# Committing them would also mean every rebuild shows as a large binary diff
+# nobody can review.
+/IP-SAKTI-Sahayak-*.pdf
+docs/*.png
+docs/*.svg
+docs/*.pdf

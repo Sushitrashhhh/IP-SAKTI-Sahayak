@@ -101,11 +101,34 @@ def test_food_positioning_with_no_claim_is_ayurveda_aahara():
     assert result.category.id == "AYURVEDA_AAHARA"
 
 
-def test_ayurveda_aahara_declares_its_missing_authority():
-    """The FSSAI regulation is named by SIH26045 but is not ingested. The
-    category must say so rather than cite something loosely related."""
+def test_ayurveda_aahara_cites_its_own_governing_instrument():
+    """This category used to declare its authority missing, and was right to.
+
+    The FSS Act, 2006 and the Ayurveda Aahara Regulations, 2022 are now in the
+    corpus, so the category cites them. The test is kept pointed at the same
+    property from the other side: the category must never fall back to
+    borrowing a loosely related provision, so what is asserted is that its
+    citations are actually the food instruments, not that it has some.
+    """
     cat = load_classes().by_id("AYURVEDA_AAHARA")
-    assert "not in the ingested corpus" in cat.uncited_authority
+    assert not cat.uncited_authority
+    assert not cat.problems
+    acts = {p.split("::")[0] for p in cat.provisions}
+    assert "IN.FSS_AAHARA.2022" in acts
+    assert "IN.FSSA.2006" in acts
+
+
+def test_ayurveda_aahara_leads_with_the_disease_claim_boundary():
+    """Regulation 8 is what decides the category, so it is cited first.
+
+    A product stops being Ayurveda Aahara the moment its label claims to
+    prevent, treat or cure a disease -- at which point the drug regime and the
+    Drugs and Magic Remedies Act, 1954 apply instead. Citing the licensing
+    requirement first would answer a question the user did not ask and bury the
+    one that changes the answer.
+    """
+    cat = load_classes().by_id("AYURVEDA_AAHARA")
+    assert cat.provisions[0] == "IN.FSS_AAHARA.2022::R8"
 
 
 @pytest.mark.parametrize("text,expected_fact", [

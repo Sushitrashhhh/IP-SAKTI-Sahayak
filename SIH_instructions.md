@@ -52,7 +52,40 @@ not a style regression.
    said" stay distinguishable.
 9. **Nothing a user types is written to disk.** Sessions are in-process and
    ephemeral by design; it is the answer to "why would I upload my proprietary
-   formulation?".
+   formulation?". This binds the escalation path hardest: SAMPARK renders a
+   referral packet for the user to carry and **transmits nothing**. Never add
+   an outbound send, a queue or a ticket. Nothing reaches disk unless the user
+   names a file.
+10. **The graph and the escalation directory pass the same gate as a rule.**
+    A curated link in `data/graph_links.yaml` and a route in
+    `data/facilitators.yaml` must resolve to a real provision and their anchors
+    must be verbatim in it. A failure is dropped and printed, never kept. If
+    you cannot verify an edge, do not add it.
+11. **The orchestrator never summarises across steps.** `yukti/` composes
+    sections; it does not write a sentence spanning two of them. That is the
+    mechanical reason it cannot merge two jurisdictions, and it is what makes
+    an agentic layer safe here at all. The plan is built in full before
+    execution and capped by `MAX_STEPS` — never turn it into a loop that
+    decides whether to continue.
+12. **Groundedness is the mean entailment of the text shown**, with the dropped
+    count reported separately. It was a threshold pass-rate over a denominator
+    that included dropped sentences, and it reported 0.00 on answers the gate
+    had chosen to display. Do not fold the two numbers back together.
+13. **A follow-up says what it was read as.** Resolving a pronoun against an
+    earlier turn is a guess; print it. And the test for "is this a follow-up"
+    is `subject_tokens()` — whether the message names anything — not the
+    presence of a pronoun, because ordinary questions contain "that".
+14. **Bhashini is the only path that leaves the machine, and it stays visible
+    and optional.** It is off unless credentials are configured,
+    `SAKTI_BHASHINI=0` overrides them, `/api/health` and the UI status line
+    report which state it is in, and nothing about it touches disk. Do not add
+    a second outbound path, do not default it on, and do not route the compile
+    or classification paths through it — those are deterministic and local, and
+    that is the demo's strongest claim. Its output faces the same four guards as
+    a local model's: being the national infrastructure makes it a better
+    translator, not a trusted one. The immutable tokens are masked before the
+    text is sent precisely so that the terminology lock holds by construction;
+    never relax a guard because the translator is good.
 
 ## Ground truth beats reasoning about this codebase
 
@@ -62,7 +95,12 @@ The corpus is real and the server is local, so **verify instead of inferring**:
 python cli.py serve                # UI at http://127.0.0.1:8000
 curl -s http://127.0.0.1:8000/api/health
 python samhita/ingest.py           # rebuild corpus/ from Dataset/
-python -m pytest -q                # 123 tests, all should pass
+python -m pytest -q                # 235 tests, all should pass
+
+python cli.py graph --stats        # 3,392 nodes / 4,643 edges, 0 bad links
+python cli.py facilitators         # 12 routes, all statutory bases verified
+python cli.py plan "<question>" --dry-run   # the plan, before it runs
+python cli.py bhashini             # is the national translator on, and reachable
 ```
 
 `corpus/` is generated and git-ignored — rebuild it, never hand-edit it.
@@ -84,14 +122,33 @@ because guessing produced a wrong answer in front of a judge.
    `force_note` for anything that is not directly enforceable Indian law.
 3. Re-run the ingest and **check the provision count against the instrument's
    real structure.** TRIPS must yield 73 articles, the Nagoya Protocol 36, the
-   PCT 69. A count that is suspiciously low usually means the parser is reading
-   the table of contents — set `body_starts_page`. Where one PDF holds two
-   instruments, as the India Code file does for the Drugs and Cosmetics Act and
-   its Rules, split it into two Sources with `body_starts_page` /
-   `body_ends_page` rather than letting the numbering restart mid-instrument.
+   PCT 69, the FSS Act 101 sections. A count that is suspiciously low usually
+   means the parser is reading the table of contents — set `body_starts_page`.
+   Where one PDF holds two instruments, as the India Code file does for the
+   Drugs and Cosmetics Act and its Rules, split it into two Sources with
+   `body_starts_page` / `body_ends_page` rather than letting the numbering
+   restart mid-instrument.
 4. Watch for two-column and two-up treaty typesetting. `_reading_order` in the
    ingester detects it per page; a document that yields zero provisions is
    almost always this or a deleted provision number.
+5. **A count that stops short is the dangerous one**, because nothing says so.
+   The usual cause is a number that is not a provision number — a Schedule row,
+   or a section quoted inside an amending section. `forward_run` treats a
+   forward jump as provisional and drops it if the next few candidates resume
+   from where the mark already was; where a run of them defeats that, set
+   `max_provision` to the instrument's real last section. Where the Schedules
+   themselves are being read as provisions, set `appendix_starts_page`: from
+   there on the instrument is ingested as pages, which is both retrievable and
+   correctly cited.
+6. A bilingual gazette (the Ayurveda Aahara notification, the Biological
+   Diversity Rules 2024) runs the Hindi text first. Find the page the English
+   body starts on and set `body_starts_page` to it — ingesting from page 0
+   yields Devanagari records no English retriever can reach and the citation
+   gate cannot verify a sentence against.
+7. Where the number and its rubric are set on separate lines — the FSSAI
+   compendia do this for some provisions and not others in the same file — use
+   `layout="gazette_split"`. Read the counts afterwards: the failure mode is
+   that half the regulations are found and half are silently absent.
 
 ## Adding or changing a formulation category
 

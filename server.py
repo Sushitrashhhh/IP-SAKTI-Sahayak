@@ -70,21 +70,34 @@ def health() -> dict:
     from rag.retriever import load_retriever
     from sutra.loader import load_rules
 
+    from rag.bhashini import status as bhashini_status
+
     r = load_retriever()
     rules = load_rules()
     st = ensure(autostart=False)
+    bh = bhashini_status()
     return {
         "provisions": len(r.corpus.records),
         "rules": len(rules),
         "verified": sum(1 for x in rules if x.verification.value == "VERIFIED"),
         "backend": pick_backend().name,
-        # Everything runs locally either way -- Ollama is on this machine.
-        "offline": True,
+        # Generation, retrieval, the rules and the compile are all on this
+        # machine. Bhashini is the single exception and it is off unless
+        # someone configured it, so `offline` reports the truth rather than
+        # the intention -- a user must be able to see that their question can
+        # leave the machine before they type one.
+        "offline": not bh.enabled,
         "ollama": {
             "running": st.running,
             "model": st.model,
             "models": list(st.models),
             "detail": st.detail,
+        },
+        "bhashini": {
+            "configured": bh.configured,
+            "enabled": bh.enabled,
+            "pipeline": bh.pipeline_id,
+            "detail": bh.detail,
         },
     }
 
@@ -222,6 +235,121 @@ def chat(req: Ask) -> JSONResponse:
         }
 
     return JSONResponse(payload)
+
+
+@app.get("/api/graph/stats")
+def graph_stats() -> JSONResponse:
+    """What the knowledge graph actually contains, and anything wrong with it.
+
+    `problems` is served rather than hidden: a curated cross-instrument link
+    whose anchor no longer matches the primary source is a defect, and a
+    defect a reviewer cannot see is worse than one they can.
+    """
+    from sambandha.graph import load_graph
+
+    return JSONResponse(load_graph().stats())
+
+
+@app.get("/api/graph/path")
+def graph_path(src: str, dst: str, max_hops: int = 6) -> JSONResponse:
+    """Walk between two nodes. Deterministic; no model in this path."""
+    from rag.stream import walk_payload
+    from sambandha.graph import load_graph
+
+    g = load_graph()
+    a = g.resolve(src)
+    b = g.resolve(dst)
+    if not a or not b:
+        missing = src if not a else dst
+        return JSONResponse(
+            {"error": f"{missing!r} does not resolve to a node in the graph"},
+            status_code=404)
+    walk = g.path(a[0].id, b[0].id, max_hops=max_hops)
+    if walk is None:
+        return JSONResponse({
+            "found": False,
+            "from": a[0].label, "to": b[0].label,
+            "explain": [f"No path between {a[0].label} and {b[0].label} within "
+                        f"{max_hops} hops. The corpus asserts no relationship "
+                        f"between them."],
+        })
+    return JSONResponse({
+        "found": True, "hops": walk.length,
+        "explain": g.explain(walk),
+        "walk": walk_payload(walk),
+    })
+
+
+@app.get("/api/graph/neighbours")
+def graph_neighbours(node: str, hops: int = 1) -> JSONResponse:
+    from sambandha.graph import load_graph
+
+    g = load_graph()
+    found = g.resolve(node)
+    if not found:
+        return JSONResponse({"error": f"{node!r} is not a node"},
+                            status_code=404)
+    nodes, edges = g.subgraph(found[0].id, hops=hops)
+    return JSONResponse({
+        "node": {"id": found[0].id, "kind": found[0].kind,
+                 "label": found[0].label},
+        "nodes": [{"id": n.id, "kind": n.kind, "label": n.label}
+                  for n in nodes],
+        "edges": [{"src": e.src, "dst": e.dst, "kind": e.kind, "note": e.note}
+                  for e in edges],
+    })
+
+
+@app.get("/api/facilitators")
+def facilitators() -> JSONResponse:
+    """The escalation directory, with its verification state.
+
+    Contact details are deployment configuration and ship unset; a prototype
+    must not invent an office's phone number.
+    """
+    from sampark.escalate import load_registry
+
+    reg = load_registry()
+    return JSONResponse({
+        "routes": [{
+            "id": r.id, "label": r.label, "mandate": r.mandate,
+            "citation": r.citation, "pdf": r.pdf, "page": r.page,
+            "background": r.background, "uncited": r.uncited_authority,
+            "site": r.site, "contact": r.contact, "handles": r.handles,
+            "verified": r.ok,
+        } for r in reg.routes],
+        "problems": reg.problems,
+    })
+
+
+class Escalate(BaseModel):
+    session_id: str | None = None
+    redact: bool = False
+
+
+@app.post("/api/escalate")
+def escalate(req: Escalate) -> JSONResponse:
+    """Assemble the referral packet for a session.
+
+    Nothing is sent anywhere. The packet is returned to the caller, who is the
+    person whose formulation it describes.
+    """
+    from sampark.escalate import assess, payload as referral_payload
+
+    session = SESSIONS.get(req.session_id or "")
+    if session is None:
+        return JSONResponse(
+            {"error": "no such session; escalation is assembled from what a "
+                      "conversation established, so there has to be one"},
+            status_code=404)
+    last = session.last_answer
+    ref = assess(
+        compile_result=session.last_compile,
+        answer=last if (last is not None and last.abstained) else None,
+        classification=session.last_classification,
+        user_asked=True, redact=req.redact,
+    )
+    return JSONResponse(referral_payload(ref))
 
 
 @app.get("/api/provision/{corpus_id:path}")

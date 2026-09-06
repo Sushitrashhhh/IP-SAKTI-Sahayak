@@ -211,6 +211,152 @@
   provisions: [IN.DMR.1954::S4]
   rules: [IN.DMR.S4.MISLEADING_CLAIM_RISK]
 
+# ---------------------------------------------------------------------------
+# The food layer.
+#
+# A great many Ayurvedic products are not drugs. Sold as a food and making no
+# disease claim, the governing regime is FSSAI's, not the ASU licensing
+# authority's -- and until the FSS Act and its regulations were ingested, a
+# question about one of them retrieved the Drugs and Cosmetics Act and gave a
+# confidently wrong answer about a licence the maker does not need.
+#
+# The three concepts below are kept apart on purpose. "Is my churna a food or a
+# drug" is a category question; "can my label say it helps digestion" is a
+# claims question; and they are answered by different instruments even though a
+# user often asks them in one breath.
+# ---------------------------------------------------------------------------
+- id: AYURVEDA_AAHARA
+  label: Ayurveda Aahara — an Ayurvedic preparation sold as a food
+  lay:
+    - ayurveda aahara
+    - ayurvedic food
+    - sell it as a food
+    - food or a drug
+    - is my churna a food
+    - health drink
+    - fssai licence
+    - fssai license
+    - food licence for my product
+    - food business operator
+    - आयुर्वेद आहार
+    - खाद्य लाइसेंस
+    - भोजन के रूप में
+    - உணவாக விற்க
+    - உணவு உரிமம்
+    - ఆహారంగా అమ్మ
+  statutory:
+    - ayurveda aahara food business operator recipe authoritative ayurveda text
+      schedule licence food business
+  provisions:
+    - 'IN.FSS_AAHARA.2022::R3'
+    - 'IN.FSS_AAHARA.2022::R7'
+    - 'IN.FSS_AAHARA.2022::R8'
+    - 'IN.FSSA.2006::S31'
+
+- id: FOOD_HEALTH_CLAIMS
+  label: Health and disease-risk claims on a food label
+  lay:
+    - health claim on the label
+    - nutrition claim
+    - disease risk reduction claim
+    - can my label say it helps
+    - claim it boosts immunity
+    - immunity claim
+    - can a food claim
+    - approval for a claim
+    - label say it cures
+    - label say it treats
+    - say it cures
+    - say it treats
+    - claim it cures
+    - food cure a disease
+    - cures diabetes
+    - aahara claim
+    - स्वास्थ्य दावा
+    - लेबल पर दावा
+    - உடல்நல உரிமைகோரல்
+    - லேபிளில் கூற
+  statutory:
+    - health claim nutrition claim reduction disease risk prohibited claims
+      prior approval food authority labelling presentation advertisement
+  provisions:
+    - 'IN.FSS_CLAIMS.2018::R10'
+    - 'IN.FSS_AAHARA.2022::R8'
+    - 'IN.FSS_CLAIMS.2018::R11'
+
+- id: NUTRACEUTICAL
+  label: Health supplements, nutraceuticals and novel foods
+  lay:
+    - nutraceutical
+    - health supplement
+    - dietary supplement
+    - food supplement
+    - capsule or tablet form food
+    - functional food
+    - novel food
+    - न्यूट्रास्युटिकल
+    - स्वास्थ्य पूरक
+    - ஊட்டச்சத்து நிரப்பி
+  statutory:
+    - health supplements nutraceuticals functional food novel food ingredients
+      schedule prior approval food authority
+  provisions:
+    - 'IN.FSSA.2006::S22'
+    - 'IN.FSS_NUTRA.2016::R1'
+    - 'IN.FSS_NUTRA.2016::R2'
+
+# ---------------------------------------------------------------------------
+# The 2023 amendment to the Biological Diversity Act.
+#
+# It is a separate concept from NBA_APPROVAL and SBB_INTIMATION rather than a
+# widening of them, because the questions it answers are about what CHANGED --
+# who is now exempt, whether the offence is still criminal -- and merging them
+# would mean an ordinary "do I need NBA approval" question started retrieving
+# amendment text alongside the operative section and could no longer tell a
+# reader which of the two governs.
+# ---------------------------------------------------------------------------
+- id: BDA_2023_AMENDMENT
+  label: What the Biological Diversity (Amendment) Act, 2023 changed
+  lay:
+    - biological diversity amendment
+    - biodiversity amendment 2023
+    - bda 2023
+    - 2023 amendment
+    - codified traditional knowledge exemption
+    - ayush practitioner exemption
+    - registered ayush practitioner
+    - cultivated medicinal plants
+    - is it still a criminal offence
+    - penalty instead of prosecution
+    - जैव विविधता संशोधन
+    - आयुष चिकित्सक छूट
+  statutory:
+    - codified traditional knowledge registered ayush practitioner cultivated
+      medicinal plants penalty adjudicating officer prior approval intimation
+  provisions:
+    - 'IN.BDA_AMEND.2023::S9'
+    - 'IN.BDA_AMEND.2023::S8'
+    - 'IN.BDA_AMEND.2023::S38'
+
+- id: BD_RULES_2024
+  label: Procedure under the Biological Diversity Rules, 2024
+  lay:
+    - biological diversity rules 2024
+    - biodiversity rules
+    - how do i apply to the nba
+    - form for nba approval
+    - abs application form
+    - certificate of origin for cultivated plants
+    - जैव विविधता नियम
+    - एनबीए आवेदन
+  statutory:
+    - procedure access biological resources application form fee prior approval
+      authority certificate origin cultivated medicinal plants
+  provisions:
+    - 'IN.BD_RULES.2024::R13'
+    - 'IN.BD_RULES.2024::R16'
+    - 'IN.BD_RULES.2024::R19'
+
 - id: TRADEMARK_GROUNDS
   label: Registering a brand name
   lay:

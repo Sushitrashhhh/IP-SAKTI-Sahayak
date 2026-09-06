@@ -357,6 +357,172 @@ def cmd_reproduce(args) -> int:
     return 0 if ok else 1
 
 
+def cmd_graph(args) -> int:
+    """The knowledge graph: what is in it, and what it says is connected."""
+    from sambandha.graph import load_graph
+
+    g = load_graph()
+    if args.stats or not args.node:
+        s = g.stats()
+        print(f"SAMBANDHA knowledge graph — {s['nodes']} nodes, "
+              f"{s['edges']} edges\n")
+        print("  nodes")
+        for k, v in s["by_node_kind"].items():
+            print(f"    {v:6d}  {k}")
+        print("\n  edges")
+        for k, v in s["by_edge_kind"].items():
+            print(f"    {v:6d}  {k}")
+        if s["problems"]:
+            print("\n  PROBLEMS (curated links that failed verification)")
+            for pr in s["problems"]:
+                print(f"    {pr}")
+        else:
+            print("\n  every curated cross-instrument link verified against "
+                  "its primary source")
+        return 0
+
+    found = g.resolve(args.node)
+    if not found:
+        print(f"  {args.node!r} does not resolve to a node in the graph.")
+        return 1
+    node = found[0]
+    print(f"{node.label}   [{node.kind}]  {node.id}\n")
+    for h in g.neighbours(node.id):
+        verb = h.edge.prose() if h.forward else "<- " + h.edge.prose()
+        print(f"  {verb:34s} {h.node.label[:80]}")
+    return 0
+
+
+def cmd_path(args) -> int:
+    """Walk between two things and print the chain of assertions."""
+    from sambandha.graph import load_graph
+
+    g = load_graph()
+    a, b = g.resolve(args.src), g.resolve(args.dst)
+    if not a:
+        print(f"  {args.src!r} does not resolve to a node.")
+        return 1
+    if not b:
+        print(f"  {args.dst!r} does not resolve to a node.")
+        return 1
+    walk = g.path(a[0].id, b[0].id, max_hops=args.max_hops)
+    if walk is None:
+        print(f"  No path between {a[0].label} and {b[0].label} within "
+              f"{args.max_hops} hops.")
+        print("  That is an answer, not a failure: the corpus asserts no "
+              "relationship between them.")
+        return 1
+    print("\n".join(g.explain(walk)))
+    return 0
+
+
+def cmd_escalate(args) -> int:
+    """Assemble a referral packet for a compiled formulation."""
+    from sampark.escalate import assess, render
+    from vargikarana.classify import facts_from_formulation, load_classes
+
+    f = load_formulation(args.file)
+    result = compile_formulation(f, as_of=date.fromisoformat(args.as_of))
+    cls = load_classes().classify(facts_from_formulation(f))
+    ref = assess(compile_result=result, classification=cls,
+                 user_asked=True, redact=args.redact)
+    text = render(ref)
+    print(text)
+    if args.out:
+        # Writing to disk happens only when the user names a file. The default
+        # is to print and keep nothing, which is the same promise the chat
+        # session makes.
+        Path(args.out).write_text(text, encoding="utf-8")
+        print(f"\n  written: {args.out}")
+    return 0
+
+
+def cmd_facilitators(args) -> int:
+    from sampark.escalate import load_registry
+
+    reg = load_registry()
+    print(f"SAMPARK escalation directory — {len(reg.routes)} route(s)\n")
+    for r in reg.routes:
+        mark = "OK  " if r.ok else "FAIL"
+        basis = r.citation or ("uncited — " + r.uncited_authority[:60]
+                               if r.uncited_authority else "no basis")
+        print(f"  {mark} {r.label}")
+        print(f"       {basis}")
+        print(f"       handles: {', '.join(r.handles)}")
+    if reg.problems:
+        print("\n  PROBLEMS")
+        for pr in reg.problems:
+            print(f"    {pr}")
+    else:
+        print("\n  every statutory basis verified against its primary source")
+    return 0
+
+
+def cmd_bhashini(args) -> int:
+    """Show — and optionally exercise — the Bhashini integration.
+
+    It exists because "is it on?" has three different answers (not configured,
+    configured but switched off, on) and a demo that cannot tell them apart
+    will claim the national language infrastructure is wired up when what is
+    actually running is a 1.5B local model.
+    """
+    from core.language import detect
+    from rag import bhashini
+
+    st = bhashini.status(probe=args.probe or bool(args.text))
+    state = ("ON" if st.enabled else
+             "OFF (configured)" if st.configured else "OFF (not configured)")
+    print(f"Bhashini — {state}")
+    if st.pipeline_id:
+        print(f"  pipeline   {st.pipeline_id}")
+    if st.detail:
+        print(f"  status     {st.detail}")
+    if st.reachable is False:
+        print("  the local translation path is unaffected; it is still there")
+    if not st.configured:
+        print()
+        print("  Set BHASHINI_USER_ID and BHASHINI_API_KEY to enable it.")
+        print("  Until then nothing this assistant is asked ever leaves the "
+              "machine.")
+        return 0
+    if st.languages:
+        print(f"  languages  {', '.join(st.languages)}")
+
+    if not args.text:
+        return 0
+    text = " ".join(args.text)
+    src = args.source or detect(text).code
+    try:
+        print()
+        print(f"  {src} -> {args.target}")
+        print(f"  {bhashini.translate(text, src, args.target)}")
+    except Exception as e:                            # network dependent
+        print()
+        print(f"  translation failed: {e}")
+        return 1
+    return 0
+
+
+def cmd_plan(args) -> int:
+    """Show the orchestrator's plan, and optionally run it.
+
+    The plan prints before anything executes -- that is the point of building
+    it in full up front rather than deciding step by step.
+    """
+    from yukti.orchestrate import Trace, plan, run
+
+    question = " ".join(args.question)
+    if args.dry_run:
+        print("\n".join(Trace(question=question,
+                              steps=plan(question)).lines()))
+        return 0
+    o = run(question, as_of=date.fromisoformat(args.as_of), redact=args.redact)
+    print(o.text)
+    print()
+    print("\n".join(o.trace.lines()))
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(prog="sakti", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -412,6 +578,48 @@ def main() -> int:
     d.add_argument("--runs", type=int, default=10)
     d.add_argument("--as-of", default=date.today().isoformat())
     d.set_defaults(fn=cmd_reproduce)
+
+    gr = sub.add_parser("graph", help="knowledge-graph stats, or one node's edges")
+    gr.add_argument("node", nargs="?", help="a corpus id, rule id, or a name")
+    gr.add_argument("--stats", action="store_true")
+    gr.set_defaults(fn=cmd_graph)
+
+    pa = sub.add_parser("path", help="walk between two things in the graph")
+    pa.add_argument("src")
+    pa.add_argument("dst")
+    pa.add_argument("--max-hops", type=int, default=6)
+    pa.set_defaults(fn=cmd_path)
+
+    es = sub.add_parser("escalate",
+                        help="assemble a referral packet for a human facilitator")
+    es.add_argument("file")
+    es.add_argument("--as-of", default=date.today().isoformat())
+    es.add_argument("--redact", action="store_true",
+                    help="remove ingredient names; keep the legal posture")
+    es.add_argument("--out", help="write the packet here (otherwise nothing "
+                                  "touches disk)")
+    es.set_defaults(fn=cmd_escalate)
+
+    fa = sub.add_parser("facilitators",
+                        help="the escalation directory and its verification state")
+    fa.set_defaults(fn=cmd_facilitators)
+
+    bh = sub.add_parser("bhashini",
+                        help="Bhashini status, and a one-off translation")
+    bh.add_argument("text", nargs="*", help="text to translate (optional)")
+    bh.add_argument("--source", default="", help="source language code")
+    bh.add_argument("--target", default="en", help="target language code")
+    bh.add_argument("--probe", action="store_true",
+                    help="contact ULCA to confirm the pipeline resolves")
+    bh.set_defaults(fn=cmd_bhashini)
+
+    pl = sub.add_parser("plan", help="plan and run a multi-part question")
+    pl.add_argument("question", nargs="+")
+    pl.add_argument("--dry-run", action="store_true",
+                    help="print the plan without executing it")
+    pl.add_argument("--redact", action="store_true")
+    pl.add_argument("--as-of", default=date.today().isoformat())
+    pl.set_defaults(fn=cmd_plan)
 
     args = p.parse_args()
     return args.fn(args)

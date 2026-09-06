@@ -70,6 +70,41 @@ python -m pytest tests/ -q
 | Commencement date + the footnote it came from | |
 | Reviewer initials | |
 
+## Source provenance
+
+Where each PDF in `Dataset/` came from is part of correctness, not bookkeeping:
+an anchor check proves the corpus and the file agree, and nothing more. If the
+file is a state government's scan or somebody's reprint, a verified anchor is a
+verified anchor over the wrong text.
+
+Two rules learned from doing this badly:
+
+- **A scan is not a source.** The first copy of the Food Safety and Standards
+  Act found for this build was a 46-page state-government PDF with no text
+  layer at all — `pymupdf` extracted zero characters from every page. It would
+  have ingested as nothing, and an instrument that yields nothing looks exactly
+  like an instrument nobody asked about. Check the extracted character count
+  before registering a `Source`.
+- **Prefer the authority that made the instrument.** For the food layer that is
+  FSSAI's own gazette copies, not a mirror.
+
+| PDF in `Dataset/` | Retrieved from |
+|---|---|
+| `The_Food_Safety_And_Standards_Act_2006.pdf` | FSSAI, `stg-old.fssai.gov.in/upload/uploadfiles/files/FOOD-ACT.pdf` |
+| `FSSAI_Ayurveda_Aahara_Regulations_2022.pdf` | FSSAI gazette notification, 5 May 2022, `upload/notifications/2022/05/…Gazette_Notification_Ayurveda_Aahara_09_05_2022.pdf` |
+| `FSSAI_Health_Supplements_And_Nutraceuticals_Regulations_2016.pdf` | FSSAI compendium to 29 Sep 2021, `upload/uploadfiles/files/Compendium_Nutra_29_09_2021.pdf` |
+| `FSSAI_Advertising_And_Claims_Regulations_2018.pdf` | FSSAI compendium to 14 Dec 2022, `upload/uploadfiles/files/Compendium_Advertising_Claims_Regulations_14_12_2022.pdf` |
+| `The_Biological_Diversity_Amendment_Act_2023.pdf` | India Code (`indiacode.gov.in`), Act No. 10 of 2023, gazette copy `2023-10.pdf` |
+| `The_Biological_Diversity_Rules_2024.pdf` | India Code (`indiacode.gov.in`), gazette copy `bd_rules_2024.pdf`, notified 22 Oct 2024 |
+
+India Code moved to `indiacode.gov.in` and is now a single-page app; the old
+`indiacode.nic.in/bitstream/...` paths 404 and the handle pages return no HTML.
+Files come from its DSpace REST API instead — search
+`/server/api/discover/search/objects?query=...`, then walk
+`/core/items/<uuid>/bundles` to the `ORIGINAL` bundle's bitstream `content`
+link. Note that many India Code items carry no bitstream at all (the central
+Acts are served as rendered HTML), so a search hit is not a download.
+
 ## What is deliberately *not* claimed
 
 - **Corpus completeness.** The build claims verifiability of what it cites and

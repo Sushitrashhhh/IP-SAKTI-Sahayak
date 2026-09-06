@@ -61,6 +61,29 @@ SYSTEM = (
 
 @lru_cache(maxsize=512)
 def _translate(text: str, model: str | None = None) -> str:
+    """Question -> English search key.
+
+    Bhashini first when it is configured, because this is the step where the
+    small local models fail worst and fail silently: qwen2.5:1.5b turns the
+    Tamil for "can I get a patent for Giloy?" into "What is the medicinal use
+    of Giloy (Licorice)?" -- wrong intent, wrong plant, and nothing downstream
+    can tell. A mistranslated search key does not produce a wrong answer here,
+    it produces a confident answer to a question nobody asked.
+
+    Bhashini being unreachable is not an error state: the local model is still
+    there, and the caller's own fallback keeps the original query as the search
+    text if that fails too.
+    """
+    from rag import bhashini
+
+    if bhashini.enabled():
+        lang = detect(text)
+        if not lang.is_english and lang.code in bhashini.SUPPORTED:
+            try:
+                return bhashini.translate(text, lang.code, "en")
+            except Exception:
+                pass                  # fall through to the local model
+
     from rag.llm import Ollama
 
     client = Ollama(model or best_translation_model())
@@ -213,6 +236,54 @@ Authority, State Biodiversity Board
 Do not add, remove, soften or strengthen any statement. Translate what is there."""
 
 
+def passes_guards(source: str, out: str, lang: Language) -> bool:
+    """The four guards every localisation must pass, whoever produced it.
+
+    Each one is a failure actually observed on this machine, and none of them
+    is relaxed for a better translator. Bhashini goes through this function on
+    exactly the same terms as a local model does: being the national language
+    infrastructure makes it a better translator, not a trusted one.
+    """
+    if not out or _degenerate(out):
+        return False
+    if _script_ratio(out, lang) < 0.5:
+        return False
+    # Every immutable token -- section numbers, Act names, years -- must have
+    # survived verbatim. llama3.2 renders "Section 21" as "பிரிவு 21", and a
+    # user who writes that on a form has been harmed by the translation.
+    for token in set(IMMUTABLE.findall(source)):
+        if token not in out:
+            return False
+    return not (set(CITE.findall(source)) - set(CITE.findall(out)))
+
+
+def _localise_via_bhashini(text: str, lang: Language) -> str | None:
+    """Translate through Bhashini, with the immutable tokens masked.
+
+    Masking is what makes a real NMT system usable here at all. Bhashini will
+    faithfully translate "Section 21", which is the one thing the terminology
+    lock forbids -- so the section numbers, Act names, years and citation
+    markers are lifted out before the text is sent and put back afterwards.
+    The guards still run on the result: a mask the service drops is caught
+    there, and the answer falls back to English rather than going out short a
+    citation.
+
+    Returns None on any failure, which the caller reads as "try the local
+    model", never as "give up".
+    """
+    from rag import bhashini
+
+    if not bhashini.enabled() or lang.code not in bhashini.SUPPORTED:
+        return None
+    tokens = list(IMMUTABLE.findall(text)) + list(CITE.findall(text))
+    masked, mapping = bhashini.protect(text, tokens)
+    try:
+        out = bhashini.translate(masked, "en", lang.code)
+    except Exception:
+        return None
+    return bhashini.restore(out, mapping).strip()
+
+
 def localise_answer(text: str, lang: Language, *, model: str | None = None
                     ) -> tuple[str, bool]:
     """Render a verified English answer in the user's language.
@@ -225,9 +296,22 @@ def localise_answer(text: str, lang: Language, *, model: str | None = None
     that the citation gate runs on text it can actually check. Gating Tamil
     prose against English statutory spans is not verification -- it is a
     coverage test with no words in common, which passes everything.
+
+    Two translators are tried in order and both face the same guards. Bhashini
+    goes first when configured, because writing into an Indic language is the
+    job nothing in the small local range does acceptably -- measured here,
+    qwen2.5:1.5b and mistral:7b both collapse into repetition loops in Tamil.
+    An explicit `model` argument means the caller is asking for that model, so
+    Bhashini is skipped.
     """
     if lang.is_english or not text.strip():
         return text, False
+
+    if model is None:
+        out = _localise_via_bhashini(text, lang)
+        if out and passes_guards(text, out, lang):
+            return out, True
+
     name = model or localisation_model()
     if not name:
         return text, False
@@ -244,18 +328,7 @@ def localise_answer(text: str, lang: Language, *, model: str | None = None
     except Exception:
         return text, False
 
-    # Four guards, each one a failure actually observed on this machine.
-    if not out or _degenerate(out):
-        return text, False
-    if _script_ratio(out, lang) < 0.5:
-        return text, False
-    # Every immutable token -- section numbers, Act names, years -- must have
-    # survived verbatim. llama3.2 renders "Section 21" as "பிரிவு 21", and a
-    # user who writes that on a form has been harmed by the translation.
-    for token in set(IMMUTABLE.findall(text)):
-        if token not in out:
-            return text, False
-    if set(CITE.findall(text)) - set(CITE.findall(out)):
+    if not passes_guards(text, out, lang):
         return text, False
     return out, True
 

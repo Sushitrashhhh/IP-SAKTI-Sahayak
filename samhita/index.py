@@ -57,7 +57,30 @@ class Corpus:
                 if line.strip():
                     self.records.append(json.loads(line))
         self.by_id = {r["corpus_id"]: r for r in self.records}
+        self._alias_subchunks()
         self._build()
+
+    def _alias_subchunks(self) -> None:
+        """Let the natural citation id reach a provision that had to be split.
+
+        subchunk() splits an oversized record into "...::R16#part1",
+        "...#part2" and so on, and nothing carries the plain "...::R16" any
+        more. Every curated file -- the concept lexicon, the rules, the
+        formulation classes, the graph links -- is written by a domain expert
+        who cites Rule 16, not Rule 16 part 1 of 2, so all of them failed the
+        load-time gate with "not in corpus" for no reason a reader could act
+        on. The effect was an invisible rule that a provision may be cited only
+        if it happens to be short.
+
+        The base id resolves to the FIRST part, which is where a provision's
+        operative opening is. The parts remain individually addressable, and
+        nothing is aliased over a record that really exists under that id.
+        """
+        for r in self.records:
+            cid = r["corpus_id"]
+            base, sep, _part = cid.partition("#part")
+            if sep and base not in self.by_id:
+                self.by_id[base] = r
 
     def _build(self) -> None:
         self.docs: list[list[str]] = []

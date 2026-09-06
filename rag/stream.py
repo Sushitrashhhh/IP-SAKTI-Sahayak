@@ -48,6 +48,60 @@ def citation_payload(res) -> list[dict]:
     return out
 
 
+def _deterministic_backend(intent: str) -> str:
+    """What actually produced this reply. The UI prints it, and it has to be
+    true: three of these paths never call a model at all, and that is the
+    strongest single claim the product makes."""
+    return {
+        "CLASSIFY": "vargikarana classifier (deterministic)",
+        "ESCALATE": "sampark escalation (deterministic)",
+        "GRAPH": "sambandha knowledge graph (deterministic)",
+        "ORCHESTRATE": "yukti orchestrator (deterministic plan)",
+    }.get(intent, "sutra rule engine (deterministic)")
+
+
+def walk_payload(walk) -> dict:
+    """A graph walk, for the UI. Every hop carries its own citation so the
+    reader can open the provision at the step that relied on it."""
+    return {
+        "start": {"id": walk.start.id, "kind": walk.start.kind,
+                  "label": walk.start.label},
+        "crosses_jurisdiction": walk.crosses_jurisdiction(),
+        "hops": [{
+            "edge": h.edge.kind,
+            "reads": h.edge.prose() if h.forward else "",
+            "note": h.edge.note,
+            "node": {"id": h.node.id, "kind": h.node.kind,
+                     "label": h.node.label,
+                     "corpus_id": h.node.data.get("corpus_id", ""),
+                     "pdf": h.node.data.get("pdf", ""),
+                     "page": h.node.data.get("page", 0),
+                     "jurisdiction": h.node.data.get("jurisdiction", "")},
+        } for h in walk.hops],
+    }
+
+
+def trace_payload(trace) -> dict:
+    """The orchestrator's plan and what each step actually did.
+
+    Shipped to the UI rather than kept in a log, because an agent whose steps
+    the user cannot inspect is one they have to take on trust -- and this
+    system's whole argument is that nothing has to be taken on trust.
+    """
+    return {
+        "question": trace.question,
+        "elapsed": round(trace.elapsed, 2),
+        "plan": [{"tool": s.tool, "why": s.why, "query": s.query,
+                  "args": s.args} for s in trace.steps],
+        "steps": [{
+            "tool": r.step.tool, "ok": r.ok, "abstained": r.abstained,
+            "layer": r.layer, "groundedness": r.groundedness,
+            "elapsed": round(r.elapsed, 2), "backend": r.backend,
+            "citations": len(r.citations),
+        } for r in trace.results],
+    }
+
+
 def events(message: str, session, sid: str) -> Iterator[str]:
     from core.language import detect
     from rag.answer import (
@@ -81,17 +135,40 @@ def events(message: str, session, sid: str) -> Iterator[str]:
     is_classify = bool(CLASSIFY_HINT.search(message)) or bool(
         session.pending_fact and answer_to_pending(message) is not None)
 
+    # Escalation and the graph walk are deterministic and instant -- there is
+    # no draft to stream, because no model writes either of them.
+    from rag.chat import ESCALATE_HINT, is_graph_question
+
+    is_escalate = bool(ESCALATE_HINT.search(message))
+    # Same test the synchronous path uses, not a second copy of it: a message
+    # that merely looks like a relationship question must reach retrieval on
+    # both paths, and here it matters more, because this branch sends its reply
+    # whole and would drop the citations of an answer that fell through.
+    is_graph = not is_escalate and is_graph_question(message)
+
+    # A genuinely multi-part question is planned and run as separate steps.
+    # It is sent whole rather than streamed: streaming one draft would imply a
+    # single answer, and the entire point is that these are separate answers
+    # under separate authorities.
+    is_multi = False
+    if intent == "ASK" and not (is_escalate or is_graph or is_classify):
+        from yukti.orchestrate import plan as build_plan
+
+        is_multi = len([s for s in build_plan(message, session=session)
+                        if s.tool in ("ask", "graph")]) >= 2
+
     # A formulation compiles rather than streams: the answer is a set of
     # findings from the rule engine, produced in milliseconds, so there is
     # nothing to stream and everything to send at once.
-    if intent == "COMPILE" or is_fix or is_classify:
+    if (intent == "COMPILE" or is_fix or is_classify or is_escalate
+            or is_graph or is_multi):
+        if is_multi:
+            yield sse("status", {"stage": "planning"})
         reply = respond(message, session)
         payload = {
             "session_id": sid, "intent": reply.intent, "text": reply.text,
             "citations": [], "abstained": False, "groundedness": None,
-            "backend": ("vargikarana classifier (deterministic)"
-                        if reply.intent == "CLASSIFY"
-                        else "sutra rule engine (deterministic)"),
+            "backend": _deterministic_backend(reply.intent),
             "concept": "", "taxa": [], "findings": [],
         }
         if reply.compile_result is not None:
@@ -101,11 +178,35 @@ def events(message: str, session, sid: str) -> Iterator[str]:
 
             payload["classification"] = classification_payload(
                 reply.classification)
+        if getattr(reply, "referral", None) is not None:
+            from sampark.escalate import payload as referral_payload
+
+            payload["referral"] = referral_payload(reply.referral)
+        if getattr(reply, "path", None) is not None:
+            payload["walk"] = walk_payload(reply.path)
+        if getattr(reply, "trace", None) is not None:
+            payload["trace"] = trace_payload(reply.trace)
+            payload["citations"] = [{
+                "corpus_id": c.corpus_id, "instrument": c.instrument,
+                "provision": c.provision, "hierarchy": c.hierarchy_path,
+                "pdf": c.source_pdf, "page": c.page,
+                "rank": c.authority_rank, "quote": c.quote,
+                "jurisdiction": c.jurisdiction, "force": c.force_note,
+            } for c in reply.citations[:6]]
         yield sse("final", payload)
         return
 
     yield sse("status", {"stage": "retrieving"})
-    res = load_retriever().search(message, k=6, as_of=session.as_of,
+
+    # The streaming path resolves follow-ups exactly as the synchronous one
+    # does -- through the same function, not a second copy of the rule. The
+    # web UI is where a real conversation happens, so a memory that worked
+    # only in the terminal would be a memory nobody uses.
+    from rag.chat import followup_query
+
+    query, anchors = (followup_query(session, message) if intent == "FOLLOW"
+                      else (message, []))
+    res = load_retriever().search(query, k=6, as_of=session.as_of,
                                   citable_only=True)
 
     yield sse("citations", {
@@ -115,6 +216,8 @@ def events(message: str, session, sid: str) -> Iterator[str]:
         "background": res.background_only,
         "translated": res.translated_query,
         "taxa": [{"input": i, "taxon": t} for i, t in res.taxa_expansions],
+        # What the pronoun was resolved to, so the user can see and correct it.
+        "followup_of": anchors[0] if anchors else "",
     })
 
     lang = detect(message)
@@ -191,12 +294,15 @@ def events(message: str, session, sid: str) -> Iterator[str]:
         localised_ok = True
 
     session.turns.append(Turn(role="user", text=message))
-    session.turns.append(Turn(role="assistant", text=verified, intent=intent))
+    session.turns.append(Turn(
+        role="assistant", text=verified, intent=intent,
+        citations=[], concepts=[m.concept.id for m in res.concepts]))
 
     yield sse("final", {
         "session_id": sid, "intent": intent, "text": verified,
         "citations": citation_payload(res), "abstained": False,
         "layer": res.layer, "guard": guard,
+        "followup_of": anchors[0] if anchors else "",
         "groundedness": round(grounded, 3), "backend": backend_name,
         "concept": res.concepts[0].concept.label if res.concepts else "",
         "background": res.background_only,

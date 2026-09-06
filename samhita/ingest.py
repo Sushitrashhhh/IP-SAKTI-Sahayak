@@ -49,6 +49,21 @@ class Source:
     # Drugs and Cosmetics Act also contains the Rules 1945, and section
     # numbering restarts at the boundary.
     body_ends_page: int = 0
+    # First page of the Schedules / Forms appendix. Everything from here on is
+    # ingested as PAGE records rather than parsed for numbered provisions.
+    #
+    # The reason is a citation-correctness one. A Schedule is a table of rows
+    # numbered from 1 ("14. Vitamin B12 ... 1 µg"), and those rows are
+    # indistinguishable from regulation numbers to any line-based splitter. Let
+    # them through and the corpus grows a record cited as "Regulation 21 of the
+    # FSS (Nutraceuticals) Regulations, 2016" whose text is a vitamin limit --
+    # a wrong citation, which is the one thing this system may never emit.
+    # Cited as a page, the same text is retrievable and correctly attributed;
+    # _provision_label already renders a "p.N" section as "page N".
+    appendix_starts_page: int = 0
+    # Highest provision number this instrument actually reaches. Anything above
+    # it is not a provision -- see forward_run. 0 means "no ceiling known".
+    max_provision: int = 0
     citable: bool = True
     # What a numbered provision is called in this instrument. Indian statutes
     # number Sections; treaties number Articles; the PCT Regulations number
@@ -116,6 +131,88 @@ SOURCES: list[Source] = [
     Source("IN.PATENT_RULES.2024", "The Patents (Amendment) Rules, 2024",
            "Patents (Amendment) Rules, 2024", "RULES", 2, "IN",
            "The_Patents_Amendment_Rules_2024.pdf", "gazette", unit="Rule"),
+
+    # ------------------------------------------------------------------
+    # The food layer. An Ayurvedic preparation that makes no disease claim is
+    # very often not a drug at all -- it is Ayurveda Aahara, or a health
+    # supplement, and it is regulated by FSSAI rather than by the licensing
+    # authority under the Drugs and Cosmetics Act. vargikarana/ has always
+    # been able to CLASSIFY a formulation into that category; until these
+    # sources were ingested it could not CITE the instrument that governs it,
+    # so the answer had to declare its own authority missing. That is the gap
+    # SIH26045-problem-statement-alignment.md recorded as "Ayurveda-Aahara is
+    # classified but not cited".
+    #
+    # The Ayurveda Aahara notification is a bilingual gazette: the Hindi text
+    # runs first and the English begins on page 15. Ingesting from page 0
+    # yields Devanagari records that no English retriever can reach and that
+    # the citation gate cannot verify a sentence against.
+    Source("IN.FSSA.2006", "The Food Safety and Standards Act, 2006",
+           "Food Safety and Standards Act, 2006", "ACT", 1, "IN",
+           "The_Food_Safety_And_Standards_Act_2006.pdf", "gazette"),
+    Source("IN.FSS_AAHARA.2022",
+           "The Food Safety and Standards (Ayurveda Aahara) Regulations, 2022",
+           "FSS (Ayurveda Aahara) Regulations, 2022", "REGULATIONS", 2, "IN",
+           "FSSAI_Ayurveda_Aahara_Regulations_2022.pdf", "gazette_split",
+           body_starts_page=14, appendix_starts_page=16, unit="Regulation"),
+    Source("IN.FSS_NUTRA.2016",
+           "The Food Safety and Standards (Health Supplements, Nutraceuticals, "
+           "Food for Special Dietary Use, Food for Special Medical Purpose, "
+           "Functional Food and Novel Food) Regulations, 2016",
+           "FSS (Nutraceuticals) Regulations, 2016", "REGULATIONS", 2, "IN",
+           "FSSAI_Health_Supplements_And_Nutraceuticals_Regulations_2016.pdf",
+           "gazette_split", appendix_starts_page=28, unit="Regulation",
+           force_note="Compendium consolidating the 2016 regulations with "
+                      "amendments up to 29 September 2021."),
+    Source("IN.FSS_CLAIMS.2018",
+           "The Food Safety and Standards (Advertising and Claims) "
+           "Regulations, 2018",
+           "FSS (Advertising and Claims) Regulations, 2018",
+           "REGULATIONS", 2, "IN",
+           "FSSAI_Advertising_And_Claims_Regulations_2018.pdf", "gazette_split",
+           appendix_starts_page=7, unit="Regulation",
+           force_note="Compendium consolidating the 2018 regulations with "
+                      "amendments up to 14 December 2022. Governs health, "
+                      "nutrition and disease-risk-reduction claims on food; "
+                      "read with the Drugs and Magic Remedies Act, 1954 for "
+                      "claims that cross into treatment of a disease."),
+
+    # The 2023 amendment to the Biological Diversity Act. It is the single
+    # most consequential change to the ABS regime this assistant advises on:
+    # it rewrites section 6 (the IP-application bar) into a prior-approval
+    # duty on Indian applicants, exempts codified traditional knowledge and
+    # registered AYUSH practitioners from the section 7 intimation, and
+    # replaces criminal liability with civil penalties adjudicated under the
+    # new section 55A.
+    #
+    # It is ingested as its own instrument rather than merged into the 2002
+    # Act, because the amending text is what Parliament enacted and merging it
+    # would mean synthesising a consolidation nobody published -- exactly the
+    # kind of paraphrase-as-authority this corpus refuses. The 2002 Act stays
+    # as ingested; a reader is shown both, and the amendment says which
+    # section it operates on in its own words.
+    Source("IN.BDA_AMEND.2023",
+           "The Biological Diversity (Amendment) Act, 2023 (No. 10 of 2023)",
+           "Biological Diversity (Amendment) Act, 2023", "ACT", 1, "IN",
+           "The_Biological_Diversity_Amendment_Act_2023.pdf", "gazette",
+           # Section 38 substitutes sections 55, 55A and 55B into the principal
+           # Act and quotes all three in full, so three numbers far above this
+           # Act's own last section (43) appear at the head of a line. The
+           # lookahead in forward_run defeats a single interpolation; a run of
+           # three needs the ceiling stated.
+           max_provision=43,
+           force_note="Amends the Biological Diversity Act, 2002. Brought "
+                      "into force on 1 April 2024 by S.O. 295(E) dated 18 "
+                      "January 2024. Each section states the section of the "
+                      "principal Act it operates on."),
+    # Bilingual gazette again: the English rules begin on page 50.
+    Source("IN.BD_RULES.2024", "The Biological Diversity Rules, 2024",
+           "Biological Diversity Rules, 2024", "RULES", 2, "IN",
+           "The_Biological_Diversity_Rules_2024.pdf", "gazette",
+           body_starts_page=49, appendix_starts_page=59, unit="Rule",
+           force_note="Made under the Biological Diversity Act, 2002 as "
+                      "amended in 2023. Supersede the Biological Diversity "
+                      "Rules, 2004."),
 
     # ------------------------------------------------------------------
     # International layer. SIH26045 requires national and international
@@ -290,13 +387,40 @@ def normalise_ws(s: str) -> str:
 # Kanoon layout:   "3. Certain persons not to undertake Biodiversity activities"
 # A substituted section carries its amendment bracket first: "3[39. Residents
 # not to apply...". Without the optional prefix the whole section is missed.
+# A short-title provision is often untitled and opens straight on its first
+# sub-section: "1. (1) This Act may be called the Biological Diversity
+# (Amendment) Act, 2023." Requiring a capital letter after the number drops it,
+# and dropping section 1 drops the commencement clause -- the provision that
+# says when anything else in the instrument began to bind anyone.
+# Only a sub-section marker qualifies -- "(1)", never "(a)" -- so a clause
+# label at the head of a line still cannot open a phantom provision.
 GAZETTE_SEC = re.compile(
     r"^[ \t]*(?:\d{1,2}\[)?(?P<num>\d{1,3}[A-Z]{0,2})\.[ \t]*"
-    r"(?P<rest>[A-Z\[][^\n]{0,200})$", re.M
+    r"(?P<rest>(?:[A-Z\[]|\((?=\d))[^\n]{0,200})$", re.M
 )
 KANOON_SEC = re.compile(
     r"^[ \t]*(?:\d{1,2}\[)?(?P<num>\d{1,3}[A-Z]{0,2})\.[ \t]*"
     r"(?P<rest>[A-Z][^\n]{0,200})$", re.M
+)
+# The FSSAI compendium PDFs set the provision number in its own narrow column,
+# so the rubric lands on the NEXT line:
+#
+#     1.
+#     Short title and commencement. - (1) These regulations may be called...
+#
+# ...while other provisions in the very same document keep the rubric inline
+# ("2.  Definitions.-  In these regulations..."). GAZETTE_SEC only matches the
+# inline form, so ingesting these as "gazette" found regulations 2, 3 and 7 and
+# silently lost 1 and 4 to 11 -- the operative requirements for health
+# supplements, nutraceuticals and novel foods were simply not in the corpus.
+#
+# This is a separate layout profile rather than a loosening of GAZETTE_SEC,
+# because allowing a bare "5." to open a provision across every Indian statute
+# would let numbered list items in the Schedules do the same. It is admitted
+# only for the documents that actually need it.
+GAZETTE_SEC_SPLIT = re.compile(
+    r"^[ \t]*(?:\d{1,2}\[)?(?P<num>\d{1,3}[A-Z]{0,2})\.[ \t]*\n?[ \t]*"
+    r"(?P<rest>(?:[A-Z\[]|\((?=\d))[^\n]{0,200})$", re.M
 )
 
 # Treaty layout. TRIPS writes "Article 3" and puts the rubric on the NEXT
@@ -321,6 +445,53 @@ TREATY_RULE = re.compile(
 CHAPTER = re.compile(r"^[ \t]*CHAPTER[ \t]+([IVXLC]+)[ \t]*$", re.M)
 HEADING_SPLIT = re.compile(r"[—.](?=\s|—|$)")
 TOC_HINT = re.compile(r"^[ \t]*\d{1,3}[A-Z]{0,2}\.[ \t]+[^\n]{1,120}\.?[ \t]*$")
+
+
+def forward_run(matches: list, *, max_gap: int = 25,
+                max_provision: int = 0) -> list:
+    """Provision starts, in forward-progressing number order.
+
+    The scan keeps a high-water mark and discards anything that goes backwards
+    or jumps implausibly far, which is what removes table-of-contents echoes
+    and numbered list items from a Schedule.
+
+    The lookahead exists because raising that mark on a bad candidate does not
+    cost one record -- it truncates the rest of the instrument. The Biological
+    Diversity (Amendment) Act, 2023 runs to section 43, but section 38
+    substitutes three sections into the principal Act and quotes them in full:
+
+        38. For section 55 of the principal Act, the following sections shall
+            be substituted, namely:--
+            "55. ... "55A. ... "55B. Any authority or officer empowered by ...
+
+    A plain scan reads that quoted "55B." as section 55, and then rejects the
+    real sections 39 to 43 for going backwards. Five provisions -- including
+    the rule-making power the new penalties regime hangs on -- disappear, and
+    nothing in the output says so.
+
+    So a jump of more than one is provisional: if the next few candidates
+    resume from where the mark already was, the jump was an interpolation and
+    is dropped. A genuine gap (a repealed section) is followed by numbers above
+    it, not below, so it survives.
+
+    max_provision, when set, is the highest number the instrument actually
+    reaches -- hand-verified data of the same kind as body_starts_page.
+    """
+    nums = [int(re.match(r"\d+", m.group("num")).group()) for m in matches]
+    kept, last = [], -1
+    for i, m in enumerate(matches):
+        n = nums[i]
+        if n < last or n - last >= max_gap:
+            continue
+        if max_provision and n > max_provision:
+            continue
+        if n > last + 1:
+            resumes = next((x for x in nums[i + 1:i + 7] if x >= last), None)
+            if resumes is not None and resumes < n:
+                continue
+        kept.append(m)
+        last = n
+    return kept
 
 
 @dataclass
@@ -388,6 +559,26 @@ KANOON_NOISE = re.compile(
 )
 PAGE_NUM = re.compile(r"^\s*\d{1,4}\s*$")
 WATERMARK = re.compile(r"^\s*(IndiaCode|www\.\S+)\s*$", re.I)
+# The Gazette of India sets its running head in the body text column and at body
+# size, so neither the font test nor the y-position test above reaches it. It
+# lands in the middle of whatever provision spans the page break:
+#
+#   (1) Food Business Operators shall formulate Ayurveda Aahara in accordance
+#   with the categories and requirements specified in Schedule B.
+#   [PART III-SEC.4]
+#   THE GAZETTE OF INDIA : EXTRAORDINARY
+#   (2) No person shall manufacture or sell Ayurveda Aahara intended for ...
+#
+# That text is then quoted back to a user as part of the provision. It is page
+# furniture in every instrument that has it -- never part of any provision -- so
+# it is dropped on the same footing as the Indian Kanoon banner. The dropped
+# lines are whole lines, so nothing is cut out of a sentence.
+GAZETTE_FURNITURE = re.compile(
+    r"^\s*(?:THE\s+GAZETTE\s+OF\s+INDIA[\s:.-]*(?:EXTRAORDINARY)?"
+    r"|\[?\s*PART\s+[IVX]+\s*[—–-]+\s*SEC[.\s]*[^\n]{0,20}\]?"
+    r"|REGISTERED\s+NO\.\s*D\.?\s*L\.?[^\n]{0,30}"
+    r"|PUBLISHED\s+BY\s+AUTHORITY)\s*$", re.I
+)
 # Footnote apparatus in India Code PDFs: "4. Ins. by Act 38 of 2002, s. 3 ..."
 AMENDMENT_NOTE = re.compile(
     r"^\s*\d{1,2}\.\s*(Ins\.|Subs\.|Omitted|Cl\.|Sub-clause|Certain words|"
@@ -490,8 +681,9 @@ def page_body_text(page) -> str:
         if small and (y > last_body_y or AMENDMENT_NOTE.match(txt)):
             notes.append(txt.strip())     # footnote apparatus
             continue
-        if KANOON_NOISE.match(txt) or WATERMARK.match(txt):
-            continue                      # Kanoon page furniture
+        if (KANOON_NOISE.match(txt) or WATERMARK.match(txt)
+                or GAZETTE_FURNITURE.match(txt)):
+            continue                      # page furniture, never a provision
         kept.append(txt)
     return "\n".join(kept) + "\n", notes
 
@@ -573,8 +765,11 @@ def ingest_source(src: Source) -> list[Provision]:
         return ingest_prose(src, pages, today)
 
     # One blob with page offsets so every span keeps a real page number.
+    # The Schedules, where the instrument has them, are held back from this
+    # pass and ingested as pages below -- see Source.appendix_starts_page.
     blob_parts, offsets, cursor = [], [], 0
-    end_page = src.body_ends_page or len(pages)
+    end_page = min(x for x in (src.body_ends_page or len(pages),
+                               src.appendix_starts_page or len(pages)))
     for pno, ptext in enumerate(pages):
         if (pno < src.body_starts_page or pno >= end_page
                 or looks_like_toc(ptext)):
@@ -605,16 +800,13 @@ def ingest_source(src: Source) -> list[Provision]:
         "kanoon": KANOON_SEC,
         "treaty": TREATY_ART,
         "treaty_rules": TREATY_RULE,
+        "gazette_split": GAZETTE_SEC_SPLIT,
     }[src.layout]
 
     # Keep only forward-progressing section numbers -- this discards stray TOC
     # echoes, page numbers and list items that look like section starts.
-    kept, last = [], -1
-    for m in pattern.finditer(blob):
-        n = int(re.match(r"\d+", m.group("num")).group())
-        if n >= last and n - last < 25:
-            kept.append(m)
-            last = max(last, n)
+    kept = forward_run(list(pattern.finditer(blob)),
+                       max_provision=src.max_provision)
 
     provisions: list[Provision] = []
     for i, m in enumerate(kept):
@@ -657,6 +849,7 @@ def ingest_source(src: Source) -> list[Provision]:
                                           page_of(max(start, end - 1))),
             )
         )
+    provisions.extend(ingest_appendix(src, pages, today))
     return dedupe(provisions)
 
 
@@ -705,10 +898,33 @@ def commencement_dates(notes: list[str]) -> list[str]:
     return sorted(set(out))
 
 
-def ingest_prose(src: Source, pages: list[str], today: str) -> list[Provision]:
-    """Rank-6 reference material: page-level chunks, factual use only."""
+def ingest_appendix(src: Source, pages: list[str], today: str) -> list[Provision]:
+    """The Schedules and Forms, as page records rather than as provisions.
+
+    A Schedule is substantive -- the permitted additives, the microbiological
+    limits, the list of authoritative Ayurveda texts -- and leaving it out of
+    the corpus would mean the assistant could state the requirement but not the
+    standard. So it is ingested; it is simply not pretended to be a numbered
+    provision. See Source.appendix_starts_page for why.
+    """
+    if not src.appendix_starts_page:
+        return []
+    last = src.body_ends_page or len(pages)
+    return ingest_prose(src, pages, today, first=src.appendix_starts_page,
+                        last=last, label="Schedules")
+
+
+def ingest_prose(src: Source, pages: list[str], today: str, *, first: int = 0,
+                 last: int | None = None, label: str = "") -> list[Provision]:
+    """Rank-6 reference material: page-level chunks, factual use only.
+
+    Also serves the Schedules of an instrument that has them, via
+    ingest_appendix -- same chunking, and the same "cited as a page" honesty.
+    """
     out = []
     for pno, ptext in enumerate(pages):
+        if pno < first or (last is not None and pno >= last):
+            continue
         fixed = normalise_ws(repair_text(ptext))
         if len(fixed) < 200:
             continue
@@ -719,8 +935,11 @@ def ingest_prose(src: Source, pages: list[str], today: str) -> list[Provision]:
                 act_id=src.act_id, act_title=src.title,
                 instrument_type=src.instrument_type,
                 authority_rank=src.authority_rank, jurisdiction=src.jurisdiction,
-                citable=src.citable, chapter=None, section=f"p.{pno + 1}",
-                heading=head, hierarchy_path=f"{src.short_title} > page {pno + 1}",
+                citable=src.citable, chapter=label or None,
+                section=f"p.{pno + 1}",
+                heading=head,
+                hierarchy_path=" > ".join(
+                    x for x in [src.short_title, label, f"page {pno + 1}"] if x),
                 text=fixed, text_raw=ptext, page_start=pno + 1, page_end=pno + 1,
                 source_pdf=src.pdf, retrieved_on=today,
                 unit=src.unit, force_note=src.force_note,

@@ -103,17 +103,17 @@ feature the PS asks for by name.
 
 ## 2. Corpus coverage — measured
 
-**3,094 provisions across 29 instruments** (was 1,712 across 14). Counts are
+**3,491 provisions across 35 instruments** (was 1,712 across 14). Counts are
 from `corpus/provisions.jsonl`; rebuild with `python samhita/ingest.py`.
 
-By jurisdiction: India 1,990 · WHO 684 · PCT 213 · CBD 79 · WTO 73 · US 34 ·
+By jurisdiction: India 2,387 · WHO 684 · PCT 213 · CBD 79 · WTO 73 · US 34 ·
 WIPO 21.
 
-### India layer — 1,990 provisions
+### India layer — 2,387 provisions
 
 | Instrument | Provisions | PS requires it |
 |---|---|---|
-| Drugs and Cosmetics **Rules**, 1945 | 469 | ✅ yes |
+| Drugs and Cosmetics **Rules**, 1945 | 473 | ✅ yes |
 | Drugs and Cosmetics **Act**, 1940 | 70 | ✅ yes — **split out this pass** |
 | Patents Act 1970 | 175 | ✅ yes |
 | Trade Marks Act 1999 | 168 | ✅ yes |
@@ -123,8 +123,14 @@ WIPO 21.
 | **Designs Act 2000** | 48 | ✅ **added this pass** |
 | Plant Varieties & Farmers' Rights Act 2001 | 98 | ✅ yes |
 | GI Act 1999 | 87 | ✅ yes |
-| Biological Diversity Act 2002 | 64 | ⚠️ pre-2023 text |
-| **Patents (Amendment) Rules 2024** | **46** | ✅ **added this pass** |
+| Biological Diversity Act 2002 | 64 | ✅ yes — read with the 2023 amendment below |
+| **Biological Diversity (Amendment) Act 2023** | **43** | ✅ **added this pass** |
+| **Biological Diversity Rules 2024** | **54** | ✅ **added this pass** |
+| **Food Safety and Standards Act 2006** | **103** | ✅ **added this pass** |
+| **FSS (Nutraceuticals) Regulations 2016** | **142** | ✅ **added this pass** |
+| **FSS (Ayurveda Aahara) Regulations 2022** | **23** | ✅ **added this pass** |
+| **FSS (Advertising and Claims) Regulations 2018** | **23** | ✅ **added this pass** |
+| **Patents (Amendment) Rules 2024** | **51** | ✅ **added this pass** |
 | Drugs and Magic Remedies Act 1954 | 18 | ✅ yes |
 | TKDL documentation (rank 6, background) | 97 | ✅ yes |
 | AYUSH primers — Ayurveda/Unani/Siddha/Sowa-Rigpa (rank 6) | 290 | ✅ yes |
@@ -201,12 +207,13 @@ link must be re-derived from the WIPO Lex page each time.
 | Treaty force stated, not blurred | ✅ **done this pass** | Each treaty record carries a note — e.g. TRIPS "binds India as a WTO Member, not directly enforceable in Indian courts" |
 | **Formulation-classification flow** | ✅ **built this pass** | `vargikarana/` classifies into all six PS categories — classical / patent-or-proprietary / new drug / phytopharmaceutical / Ayurveda-Aahar / cosmetic — from six tri-state facts, asks only the questions that would change the answer, and states each category's regulatory, IP and ABS posture with the provisions that define it. Data lives in `data/formulation_classes.yaml`, verified against the corpus by the same gate as the rules |
 | Classification asks the *minimum* clarifying questions | ✅ done | Facts are read from what the user already said; only a genuinely open fact is asked about, one at a time, and a bare yes/no answers it |
-| Escalate to a human IP facilitator | ❌ not built | |
-| Multilingual delivery | ⚠️ partial | Hindi/Devanagari detection, translation and taxon resolution work; Bhashini not integrated |
+| **Escalate to a human IP facilitator** | ✅ **built this pass** | `sampark/` — 12 institutional routes in reviewable data, each verified against the provision that establishes the office (patent agent s.126, NBA s.8, SBB s.22, ASU licensing r.154, GI Registry s.5, TM Registry s.3, PPV&FR, Copyright, Designs, TKDL, FSSAI FSS Act s.4) plus one — the Ministry of Ayush facilitation desk — that carries no citation and says so, because it is administrative rather than statutory. Escalation triggers are facts the system already established — a blocker, an abstention, an ambiguous taxon, an undecided category — never a model's judgement. The packet is generated for the user to carry; nothing is transmitted, and `--redact` strips the recipe while keeping the whole legal posture |
+| Multilingual delivery | ✅ **done this pass** | Detection, concept matching and taxon resolution across 11 languages; translation in both directions routed through **Bhashini** (`rag/bhashini.py`) when configured, with the local model as the fallback and the same four output guards applied to both. Bhashini is off unless credentials are set, and the UI and `/api/health` say which state it is in, because it is the only path that sends text off the machine |
 | Version-tracked corpus | ⚠️ partial | Every record carries `retrieved_on`, `effective_from/to` and amendment notes; no diffing across corpus versions |
 | DPDP / privacy / audit | ⚠️ partial | Sessions are in-process and ephemeral, nothing written to disk — a strong privacy story, but no audit log |
 | "Information, not legal advice" disclaimer | ✅ done | Standing in the composer footer |
-| Knowledge graph, agentic orchestration | ❌ not built | The PS explicitly allows staging these after the MVP |
+| **Relational knowledge graph** | ✅ **built this pass** | `sambandha/` — 3,392 nodes, 4,643 edges over provisions, instruments, jurisdictions, rules, concepts, categories, facts, fixes, taxa and TKDL outcomes. Almost every edge is derived from something already proved; the 13 authored links — treaty→domestic, section→the section that amended it, and the food/drug claims boundary — are anchor-verified against the primary sources by the same gate as a SUTRA rule, and failures are printed rather than hidden. Answers multi-hop questions retrieval cannot: "India is a Party to Nagoya — so what must *I* do?" |
+| **Agentic, multi-source orchestration** | ✅ **built this pass** | `yukti/` — deterministic planner, typed deterministic tools, deterministic composition, hard step cap, full auditable trace. Its real payoff is the PS's own requirement: a question spanning both layers is decomposed and each half retrieved, gated and cited **separately**, so the two authorities are presented side by side and never pooled into one sentence |
 | Paid-source connectors with logged consent | ❌ not built | Also explicitly a later stage |
 
 ---
@@ -242,6 +249,43 @@ link must be re-derived from the WIPO Lex page each time.
    typesetting — and the article number, set on its own line, was being deleted
    as a page number. The Nagoya Protocol yielded **0** provisions; it now yields
    its true **36**.
+
+### Fixed this pass — the groundedness metric
+
+**The confidence indicator could read 0.00 on an answer it had chosen to
+display.** Groundedness was the fraction of sentences clearing the 0.55
+entailment threshold, over a denominator that also counted the sentences the
+gate had dropped. But the gate *shows* a sentence at 0.34, so everything
+landing between 0.34 and 0.55 was printed and scored nothing. Measured on
+"can I patent a traditional ayurvedic formulation" across three runs of the
+local model, the same question returned **0.750, 0.200 and 0.000** — and the
+0.000 run still displayed two sentences.
+
+Two defects compounding: a denominator including sentences the numerator
+refused to count, and a binary collapse of the continuous measure it was
+computed from. SIH26045 asks for a *confidence indicator*; an indicator that
+reads 0.00 on displayed text is indicating a threshold, not confidence.
+
+Groundedness is now the **mean entailment of the sentences actually shown**,
+with the dropped count reported beside it as a separate signal. The strict
+fraction is still computed and available. Across the same three runs the
+question now returns 0.615, 0.592 and 0.595.
+
+### Fixed this pass — conversation memory
+
+A follow-up carrying only a pronoun — "what are their pros and cons" — was
+retrieved cold and abstained, on a question whose subject the previous turn had
+established. Follow-ups now resolve against the last **three substantive**
+questions (follow-ups themselves are skipped, so a chain of pronouns cannot
+crowd the window) and carry forward the *statutory vocabulary* of the concepts
+those turns matched. The assumption is printed: *"Reading that as a follow-up
+to: …"*.
+
+The deciding test is whether a message names anything, not whether it contains
+a pronoun. "Can I advertise that my product cures diabetes" matched the
+anaphora pattern on the word "that" and was short enough to be read as a
+follow-up — which meant it could never anchor the real follow-up that came
+next, and a bare "why?" then abstained.
 
 ### Fixed this pass — the polarity guard
 
@@ -319,7 +363,7 @@ the cited text; it never said the model kept the direction of the duty.
 
 - **Temporal filtering is scaffolding, not a guarantee.** `in_force()` checks
   `effective_from` / `effective_to`, and the pre-filter runs before scoring as
-  the design requires — but **0 of 3,094 records carry either field**, so it
+  the design requires — but **0 of 3,491 records carry either field**, so it
   currently passes everything. 1,379 records do carry `w.e.f.` dates in their
   amendment notes, and `commencement_dates()` exists to parse them, but wiring
   it up naively would be *worse* than leaving it: notes are collected per page,
@@ -329,18 +373,36 @@ the cited text; it never said the model kept the direction of the duty.
   for a "version-tracked" corpus that "keeps current as the law changes", so
   this is a real partial, and it is written up in the function's own docstring
   so the next reader does not mistake the scaffolding for a working filter.
-- **Ayurveda-Aahara is classified but not cited.** The category is identified
-  and its posture stated, and it declares in the answer that the FSSAI
-  regulation is not in the corpus — rather than papering the gap over with a
-  loosely related provision.
 - **The jurisdiction switch is automatic, not a control.** Routing and the
   visible layer badge are done; the PS's word is "toggle".
-- **No escalation path to a human IP facilitator.** Named in the expected
-  solution; not built.
-- **Bhashini not integrated.** Hindi/Tamil/Telugu concept matching and
-  localised scaffolding work; the national language infrastructure does not.
-- **No knowledge graph or agentic orchestration.** The PS explicitly allows
-  staging these after the citation-grounded MVP.
+- **The 2002 and 2023 Biological Diversity texts are two records, not one.**
+  Both are in the corpus and an `AMENDED_BY` edge joins the amended section to
+  the section that rewrote it, so a reader is shown both. What does not exist
+  is a consolidated Act as amended — because nobody published one, and
+  synthesising it would mean citing a text Parliament never enacted. The cost
+  is real: a question about section 6 gets the 2002 wording plus the amendment,
+  and has to read them together.
+- **A composed sentence can still outrun its spans.** Asked what the 2023
+  amendment changed for AYUSH practitioners, the local 1.5B model correctly
+  reports the section 7 exemption and then attaches a condition drawn from the
+  section 6 approval duty — two retrieved provisions welded into one claim. The
+  citation gate passes it because every phrase is lexically carried by the
+  spans; it verifies support, not composition. Groundedness reports 0.64 for
+  that answer, which is the number doing its job, and it is the strongest
+  argument for the polarity guard's approach of removing the model entirely
+  from questions whose whole answer is a direction.
+- **The escalation directory ships without contact details.** The routes and
+  their statutory bases are real and verified; the desk, officer and SLA behind
+  each are deployment configuration, because a prototype that invents an
+  office's phone number is worse than one that says "configure at deployment".
+- **The graph's authored links stop at thirteen.** Madrid, Hague, Budapest and
+  the EU THMPD route each need their corpus ingested before a link to them
+  could be anchor-verified, and an unverified link is not admitted.
+- **Orchestration decomposes on syntax, not on meaning.** A cross-layer clause
+  is split at its own coordinator and each half assigned by the instruments it
+  names. A clause that will not decompose cleanly is asked once and labelled
+  with the layer it actually resolved to — deliberately, because sending the
+  same string twice under two badges looks like separation and is not.
 
 ---
 

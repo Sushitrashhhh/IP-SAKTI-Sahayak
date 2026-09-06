@@ -7,6 +7,36 @@ it can do something an ordinary RAG bot cannot: when you describe a formulation
 instead of asking a question, it **compiles** it and returns findings,
 obligations and fixes for your own facts.
 
+## Documentation
+
+Two PDFs, and the difference between them matters:
+
+- **[IP-SAKTI-Sahayak-presentation-briefing.pdf](IP-SAKTI-Sahayak-presentation-briefing.pdf)**
+  — **13 pages.** The pitch, the six numbers to memorise, the architecture on
+  one page, the demo run-sheet with the line to say at each step, the fifteen
+  questions judges actually ask, and the limitations to volunteer before
+  they're found. This is the one the team reads.
+- **[IP-SAKTI-Sahayak-technical-and-evaluation-documentation.pdf](IP-SAKTI-Sahayak-technical-and-evaluation-documentation.pdf)**
+  — 61 pages. Every module, every design decision and the failure that forced
+  it, the full coverage audit. This is for the judge who digs, not for the
+  night before.
+
+**Slide diagrams**, 16:9, in `docs/` as `.svg` (sharp at any size in
+PowerPoint 2016+ / Google Slides), `.png` (300 dpi) and `.pdf`:
+
+- `architecture-system-layers` — the four layers, with the one amber box
+  showing where a language model is allowed to touch anything
+- `architecture-request-flow` — the ASK and COMPILE paths side by side, with
+  the three points where a request ends *before* the model is called
+- `architecture-trust-gates` — why a fabricated citation is structurally
+  impossible, and the one failure the gate cannot catch
+
+Rebuild any of it with `python scripts/build_briefing_pdf.py`,
+`python scripts/build_documentation_pdf.py` or
+`python scripts/build_architecture_diagrams.py`. Every count in all of them is
+read from the running system at build time rather than typed into the prose, so
+none of it can quietly disagree with the code.
+
 ## Two ways in
 
 **Ask a question** and you get an answer whose every sentence is tied to a
@@ -94,7 +124,7 @@ is printed in the report rather than hidden.
 pip install -r requirements.txt
 ollama pull qwen2.5:1.5b        # or llama3.1 if you have a GPU
 
-python samhita/ingest.py        # PDFs   -> corpus/provisions.jsonl  (3,094 provisions)
+python samhita/ingest.py        # PDFs   -> corpus/provisions.jsonl  (3,491 provisions)
 python samhita/priorart.py      # TKDL   -> corpus/tkdl_outcomes.jsonl (85 outcomes)
 python samhita/schedules.py     # DMR    -> corpus/dmr_schedule.json  (54 conditions)
 
@@ -150,6 +180,13 @@ python cli.py timetravel <fixture> 2002-01-01 2004-01-01 2026-08-31
 python cli.py resolve गुडूची Giloy Kadukkai Brahmi
 python cli.py reproduce <fixture> --runs 10        # same input -> same digest
 python cli.py rules                                # verification status of every rule
+
+python cli.py graph --stats                        # knowledge graph: nodes, edges, problems
+python cli.py path "Nagoya Protocol" "The Biological Diversity Act, 2002"
+python cli.py plan "what does Nagoya require and what must I do in India" --dry-run
+python cli.py facilitators                         # escalation directory + its verification
+python cli.py escalate <fixture> --redact          # referral packet, recipe withheld
+
 python scripts/verify_provisions.py                # re-extract from PDFs, fail on drift
 python -m pytest tests/ -q
 ```
@@ -203,6 +240,9 @@ surfaces without being asked.
 | **NIYAMA** | Obligation checklist generator | in `sutra/engine.py` |
 | **SETU** | Jurisdiction bridge, with explicit abstention | `setu/` |
 | **VARGIKARANA** | Regulatory classification — which of the six categories a formulation falls into, and the very different IP posture each carries | `vargikarana/` |
+| **SAMBANDHA** | Relational knowledge graph — 3,392 nodes over provisions, rules, concepts, taxa and treaties; multi-hop walks | `sambandha/` |
+| **YUKTI** | Agentic orchestration — deterministic plan, typed tools, auditable trace | `yukti/` |
+| **SAMPARK** | Escalation to a human IP facilitator, with a referral packet | `sampark/` |
 | **RESOLVER** | Any script or language → canonical taxon | `core/resolver.py` |
 | **RAG layer** | Hybrid retrieval, concept lexicon, grounded answers, chat | `rag/` |
 
@@ -219,6 +259,127 @@ categories are data in `data/formulation_classes.yaml` verified against the
 corpus by the same gate as the rules, and a fact that is still open is *asked
 about* rather than assumed — one question at a time, and only questions whose
 answer would change the category. No model is involved.
+
+### SAMBANDHA — the knowledge graph, and why it adds no new way to be wrong
+
+The questions an AYUSH founder actually asks are multi-hop, and retrieval is
+single-hop by construction. *"India is a Party to the Nagoya Protocol — so what
+do I have to do?"* has no single provision as its answer. The answer is a path:
+Nagoya Article 5 is given domestic effect by Biological Diversity Act s.21;
+s.6 is the control point an applicant meets; the rule that fires on your facts
+cites it; and `OBTAIN_NBA_APPROVAL` clears that rule. A retriever scores those
+four nodes independently and returns whichever wins. A graph walks the chain.
+
+**3,392 nodes, 4,643 edges.** Almost every edge is *derived* rather than
+authored, and therefore cannot be wrong: a provision belongs to the instrument
+it was extracted from, a rule cites what its own anchor-verified YAML declares,
+a concept governs the provisions listed against it, a provision cross-refers to
+whatever section number appears in its own text.
+
+The only authored edges are the thirteen cross-instrument ones in
+`data/graph_links.yaml` — treaty obligation to the domestic provision that
+gives it effect, a section and the later section that rewrote it, and the line
+where the food regime hands over to the drug regime — and they are held to the
+SUTRA gate: **both endpoints must
+resolve in the corpus and every declared anchor must be verbatim in its
+endpoint.** A link that fails is dropped and reported. `cli.py graph --stats`
+prints the failures rather than hiding them.
+
+Two design decisions are worth stating because both were wrong first:
+
+- **Containers are never walked through.** An instrument holds all its
+  provisions, so allowing a walk to pass through one makes any two sections of
+  the Patents Act two hops apart via "is a provision of / contains" — true,
+  useless, and it crowds out the real path. Membership is not a relationship.
+- **A bare name means the instrument, not its first article.** "Nagoya
+  Protocol" is a substring of the instrument title *and* of all 36 article
+  labels; unranked lookup returned Article 1, and a walk from Article 1 finds
+  nothing, because the relationship hangs off Article 5.
+
+A walk that crosses the India/international boundary says so, every time.
+
+### YUKTI — agentic orchestration that is a plan, not an improviser
+
+The plan is deterministic. The tools are deterministic. The composition is
+deterministic. A model appears in exactly one place — inside a retrieval step,
+phrasing an answer over spans it was handed, behind the same PRAMANA gate it
+was already behind.
+
+That is an unusual shape for an "agent" and it is the point. The ordinary
+pattern hands a model a tool list and lets it choose what to call, in what
+order, with what arguments, and then summarise across everything it collected.
+Each of those four freedoms is a new way to be wrong, and the last is the
+worst: a model summarising across steps can blend two jurisdictions into one
+confident sentence.
+
+What orchestration actually buys, concretely:
+
+1. **Cross-layer questions without conflating the layers.** *"What does Nagoya
+   require and what must I do in India?"* is one question with two answers
+   under two authorities. Single-shot retrieval has to pick a layer — that is
+   the pre-filter working correctly. The orchestrator splits the question at
+   its own coordinator, runs each half as a separate retrieval, and presents
+   them as separate sections with their own badges and citations.
+2. **Describe-and-ask in one turn.** The compile runs first, because the
+   category decides what the answer to the question even is.
+3. **Relationship questions**, routed to the graph rather than the retriever.
+
+The first version of (1) appended "under Indian law" to the same string and
+sent it twice — and both copies came back from the international layer, because
+a matched concept already decided the layer and a suffix cannot outvote it.
+Two identical answers under two different badges is a worse failure than not
+splitting at all: it *looks* like separation is working when it is not. So it
+is a real decomposition, and a clause that will not decompose cleanly is asked
+once and labelled with the layer it actually resolved to.
+
+`MAX_STEPS` bounds the plan **before anything runs** — there is no loop
+deciding whether to continue, so the plan is finite the moment it is built and
+can be printed with `--dry-run`. Every run leaves a trace: the tool, why the
+planner chose it, elapsed time, layer, groundedness, and what it cited. The UI
+ships the trace in a collapsible block, because an agent whose steps cannot be
+inspected is one you have to take on trust.
+
+### SAMPARK — escalation to a human, with a brief they can act on
+
+The system's own limits are the best signal that a person is needed. It already
+knows when it abstained, when a blocker has no available fix, when a taxon was
+genuinely ambiguous, and when a category's governing instrument is not in the
+corpus. Those are the moments to hand over, and they are facts, not judgements
+— **no model decides whether to escalate.**
+
+`data/facilitators.yaml` holds 12 institutional routes, each carrying the
+provision that establishes the office and a verbatim anchor, verified at load
+exactly like a SUTRA rule: patent agent (Patents Act s.126), NBA (BDA s.8),
+State Biodiversity Board (s.22), ASU licensing authority (D&C Rules r.154), GI
+Registry (GI Act s.5), Trade Marks Registry (TM Act s.3), PPV&FR Authority,
+Copyright Office, Designs Office, TKDL access cell, FSSAI (FSS Act s.4) — plus
+the Ministry of Ayush facilitation desk, which carries **no citation and says
+so**, because a ministry desk is administrative rather than statutory. FSSAI was
+on that uncited list until the Food Safety and Standards Act, 2006 was ingested;
+closing the gap was a matter of adding the source, never of relaxing the gate.
+
+Contact details ship deliberately unset. "Take this to a patent agent
+registered under Section 126" is durable and checkable; a phone number a
+prototype invented is neither.
+
+The packet states what was asked, what the system determined and on what
+authority, what it could **not** determine and why, and what to put in front of
+the facilitator. Its reference id is a content digest, so the same session
+produces the same reference twice.
+
+**Nothing is transmitted.** There is no outbound call, no queue, no ticket, and
+nothing reaches disk unless the user names a file. Escalation is exactly where
+a careless implementation breaks the privacy promise — "we'll forward this to
+an expert for you" is how a proprietary formulation leaves the building.
+
+`--redact` goes further and removes the product name, the ingredient names as
+typed, and their resolved botanical names, throughout the whole packet — not
+just from the line that obviously listed them. Redacting only the resolution
+log is not redaction: a rule statement interpolates the resolved taxa, so the
+recipe walks straight back in through the findings. The banner says precisely
+what redaction does *not* remove, too: the findings still state the
+formulation's legal characteristics, because a referral without those is no use
+to anyone.
 
 ### The polarity guard — where the citation gate cannot help
 
@@ -241,6 +402,65 @@ provision is quoted instead, which is duller and correct.
 
 The lesson generalises, and it is worth saying out loud: **a groundedness score
 is a traceability score, not a correctness score.**
+
+### What the groundedness number is, and the bug that made it meaningless
+
+Groundedness is the **mean entailment of the sentences you are actually
+shown**, measured against the spans of the provisions cited beneath them. What
+the gate *removed* is reported next to it as a separate count, not folded in.
+
+It used to be neither of those things, and the result was visible to any user:
+the fraction of sentences clearing 0.55, divided by a denominator that also
+counted the dropped ones. The gate **shows** a sentence at 0.34 but that score
+only **counted** it at 0.55, so every sentence landing in between was displayed
+and scored nothing. Measured on one question across three runs of the local
+model, the same question returned **0.750, 0.200 and 0.000** — and the 0.000 run
+still printed two sentences the gate had judged supported enough to print.
+
+Two defects, compounding. A metric whose denominator includes sentences its own
+numerator refuses to count is not measuring the answer; it is reporting a
+pass-rate against an invisible stricter bar. And collapsing a continuous
+measure to a binary threw away exactly what a confidence indicator exists to
+carry — 0.54 and 0.00 are not the same situation, and the old formula reported
+them identically.
+
+The strict number is still computed and still available (`entailed_fraction`).
+It just stopped being averaged into one figure that meant neither thing.
+
+### It remembers the last three turns, and says what it assumed
+
+"What are their pros and cons" has no noun in it. Retrieved cold it scores
+nothing and the assistant abstains — on a question whose subject the previous
+turn established perfectly well.
+
+So a follow-up is resolved against the last **three substantive** questions.
+Not the last three *messages*: a chain of pronouns would fill the window and
+push the actual subject out of it, so follow-ups are skipped when choosing the
+anchors. The expanded query carries the earlier questions **and the statutory
+vocabulary of the concepts they matched** — which is the same register bridge
+the concept lexicon provides within one turn, applied across turns. A user says
+"GI", the statute says "geographical indication", and that substitution is what
+lets the follow-up land on the provisions the previous answer cited.
+
+```
+you > What's the difference between a patent, GI, and trademark for an Ayurvedic product?
+      groundedness 0.46 · 1 dropped by the gate
+
+you > what are their pros and cons
+      Reading that as a follow-up to: "What's the difference between a patent, GI…"
+      cites GI Act s.9 · Trade Marks Act s.9 · Patents Act s.3    groundedness 0.83
+```
+
+Deciding *whether* a message is a follow-up turns on whether it names anything
+at all, not on the pronoun alone. "Can I advertise that my product cures
+diabetes" contains "that" and is eight words long, so on the pattern and the
+length it read as a follow-up — which meant it could never be the anchor for
+the real follow-up that came next, and a bare "why?" then retrieved cold and
+abstained. It names advertising, a product, curing and diabetes; it is a
+question in its own right. That test is `subject_tokens()`.
+
+**The assumption is always printed.** Resolving a pronoun is a guess, and a
+guess the user cannot see is one they cannot correct.
 
 ### The retrieval stack, and the number that made us build it
 
@@ -326,6 +546,45 @@ lock** that overrides it:
 - **Quoted statutory text stays in its original language.** A translated quote
   is a paraphrase, and a paraphrase is not authority.
 
+Whoever translates faces the same four guards: the output must be in the right
+script, must not be degenerate, must carry every section number and Act name
+verbatim, and must carry every citation marker. Fail any one and the English is
+returned with a note saying why, in the user's language. An answer the user
+cannot check is worse than an answer in the wrong language.
+
+#### Bhashini
+
+Bhashini is the Government of India's national language infrastructure, and its
+IndicTrans2 models are simply better at these pairs than anything that fits in
+the local range — writing *into* Tamil is the job where `qwen2.5:1.5b` and
+`mistral:7b` both collapse into repetition loops. So `rag/bhashini.py` routes
+both directions through it when it is available.
+
+It is the one path in this system that sends text off the machine, so it is
+built to be visible and optional:
+
+- **Off unless configured.** No `BHASHINI_USER_ID` / `BHASHINI_API_KEY`, no
+  call — the local path is untouched and nothing leaves the box.
+  `SAKTI_BHASHINI=0` turns it off even when credentials are set.
+- **The UI says which state it is in.** The status line reads *runs offline* or
+  *translation via Bhashini*, and `/api/health` serves the same fact. A user
+  deciding whether to describe a proprietary formulation is entitled to know
+  before they type. `python cli.py bhashini` prints it, and `--probe` confirms
+  the pipeline actually resolves.
+- **Nothing is written to disk, in or out.** The KAVACH rule is untouched.
+- **No guard is relaxed for it.** Being the national infrastructure makes
+  Bhashini a better translator, not a trusted one.
+- **It fails soft.** An unreachable service falls back to the local model, and
+  then to the untranslated query. A network hiccup is a degradation, never an
+  error the user sees.
+
+One implementation note, because it is the whole reason this works: a real NMT
+system faithfully translates "Section 21", which is precisely what the
+terminology lock forbids. So the immutable tokens and citation markers are
+masked out before the text is sent and restored afterwards, which makes the
+lock hold *by construction* rather than by inspection — and the guards still
+run afterwards to catch a mask the service loses.
+
 ### Where it refuses
 
 - **Outside the corpus.** A question about US or EPO law that no Indian concept
@@ -368,8 +627,33 @@ documented in `samhita/ingest.py`:
   optional prefix in the pattern, s.39 and s.43 vanish entirely.
 - **Broken ToUnicode maps.** Em dashes and curly quotes both extract as U+FFFD.
   Repaired by rule; `text_raw` keeps the untouched extraction for audit.
+- **One stray number truncates an instrument.** The Biological Diversity
+  (Amendment) Act, 2023 runs to s.43, but s.38 substitutes three whole sections
+  into the principal Act and quotes them: `"55B. Any authority or officer...`.
+  A scan that accepts that as the next section then rejects the real ss.39–43
+  for going backwards. Five provisions vanish and nothing says so. A forward
+  jump is now provisional — if the next few candidates resume from where the
+  mark already was, it was an interpolation — and where a run of them defeats
+  that, the instrument declares its own last section.
+- **Untitled short-title provisions.** `1. (1) This Act may be called...` has no
+  rubric, so a pattern demanding a capital letter after the number drops s.1 —
+  and with it the commencement clause, which is what says when any of the rest
+  began to bind anyone.
+- **Number and rubric on separate lines.** The FSSAI compendia set the number in
+  its own column, so half the regulations read `1.
+Short title` and half read
+  `2.  Definitions.-` in the same document. Ingested as plain gazette, the
+  operative requirements for health supplements, nutraceuticals and novel foods
+  were simply absent.
+- **Schedule rows are not provisions.** A Schedule is a numbered list
+  (`14. Vitamin B12 ... 1 µg`) and a line-based splitter cannot tell one from a
+  regulation number. Letting them through grows a record cited as *Regulation
+  14 of the FSS (Nutraceuticals) Regulations, 2016* whose text is a vitamin
+  limit — a wrong citation. The Schedules are ingested as **pages** instead:
+  retrievable, and correctly attributed.
 
-Result: 157 of 163 Patents Act sections, 1,464 provisions across 14 PDFs.
+Result: 157 of 163 Patents Act sections; 101 of 101 FSS Act sections;
+3,491 provisions across 35 instruments.
 
 ### The prior-art layer is real outcome data
 
@@ -418,10 +702,13 @@ annexures, not claims), legal advice, and outcome prediction.
 ```
 14/14 SUTRA rules VERIFIED against primary sources
 13 citations re-verified directly from the source PDFs — no drift
-123/123 tests passing
+235/235 tests passing
 10/10 identical C-BOM digests
-3,094 provisions from 29 instruments · 17/17 retrieval gold set · 2/2 abstentions
+3,491 provisions from 35 instruments · 17/17 retrieval gold set · 2/2 abstentions
+3,392 graph nodes · 4,643 edges · 0 unverified curated links
+12/12 escalation routes verified against their establishing provision
 questions answerable in 11 languages · runs with zero network calls
+Bhashini translation available, off unless configured
 ```
 
 ## Next
@@ -436,7 +723,9 @@ questions answerable in 11 languages · runs with zero network calls
    §PROVISION_VERIFICATION pass.
 3. **PRAMANA upgrade** — swap the lexical coverage path in `entailment_score`
    for a cross-encoder NLI model and tune the thresholds on a labelled set.
-4. **Graph layer** — the multi-hop cross-schedule query.
+4. **Grow the curated graph links.** Eight treaty-to-domestic links are
+   anchor-verified; Madrid, Hague, Budapest and the EU THMPD route are the
+   next four, and each needs its corpus ingested first.
 5. **KAVACH** — sealed mode and the on-prem compose file.
 
 ---

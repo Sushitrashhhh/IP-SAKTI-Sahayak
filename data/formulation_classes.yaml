@@ -126,22 +126,32 @@
 - id: AYURVEDA_AAHARA
   label: Ayurveda Aahara / nutraceutical
   when: food_positioning
+  # The FSS Act and the Ayurveda Aahara Regulations are now in the corpus, so
+  # this category cites its own governing instrument instead of declaring the
+  # gap. Regulation 8 leads because it is the boundary that decides the
+  # category: the moment the label claims to prevent, treat or cure a disease
+  # the product is not Ayurveda Aahara at all, and the drug and advertising
+  # regimes bite instead.
   provisions:
+    - 'IN.FSS_AAHARA.2022::R8'
+    - 'IN.FSS_AAHARA.2022::R3'
+    - 'IN.FSS_AAHARA.2022::R7'
+    - 'IN.FSSA.2006::S31'
     - 'IN.DCA.1940::S3(a)'
   requires: >
     Positioned as a food rather than a medicine, this falls under the Food
     Safety and Standards (Ayurveda Aahara) Regulations, 2022, administered by
-    FSSAI, and outside the ASU drug licensing route.
+    FSSAI, and outside the ASU drug licensing route. The formulation must
+    follow a recipe drawn from an authoritative Ayurveda text listed in
+    Schedule A and a category in Schedule B; the food business needs an FSSAI
+    licence under Section 31 of the Food Safety and Standards Act, 2006, not an
+    ASU manufacturing licence; and the labelling, presentation and advertising
+    must not claim to prevent, treat or cure a human disease. A claim that
+    crosses that line takes the product out of this category and into the drug
+    regime, where the Drugs and Magic Remedies Act, 1954 also applies.
   ip: >
     No patent on the traditional composition; trade mark and, where the product
     is region-specific, a GI are the practical protections.
   abs: >
     Section 6(1), Section 7 and Section 21 apply to the biological resources
     used.
-  # Stated, not cited: the FSSAI regulation is named by the problem statement
-  # but is not in the ingested corpus, so the category is identified and the
-  # gap is declared rather than papered over with a loosely related provision.
-  uncited_authority: >
-    The Food Safety and Standards (Ayurveda Aahara) Regulations, 2022 are not
-    in the ingested corpus, so the FSSAI requirements above are named without a
-    citation and must be confirmed against the regulation itself.

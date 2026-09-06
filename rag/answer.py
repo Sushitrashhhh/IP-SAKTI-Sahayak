@@ -525,9 +525,47 @@ def verify_against_spans(text: str, res: RetrievalResult
         scores.append(score)
         kept.append(sent)
 
-    grounded = (sum(1 for s in scores if s >= ENTAILED)
-                / max(len(scores) + len(dropped), 1))
+    # Groundedness is the MEAN entailment of the sentences actually shown.
+    #
+    # It used to be the fraction of sentences clearing ENTAILED (0.55), over a
+    # denominator that also counted the dropped ones. That had two defects and
+    # they compounded:
+    #
+    #   * The gate SHOWS a sentence at 0.34 but only COUNTED it at 0.55, so
+    #     every sentence scoring in between was displayed and scored zero. An
+    #     answer whose sentences all landed at 0.5 read "groundedness 0.00"
+    #     while being, by the gate's own decision, well enough supported to
+    #     print. Measured on one question across three runs of the local model,
+    #     the same question returned 0.750, 0.200 and 0.000 -- and the 0.000
+    #     run still displayed two sentences.
+    #   * It threw away the continuous measure it was computed from. 0.54 and
+    #     0.00 are not the same situation and the old formula reported them
+    #     identically, which is precisely the information a confidence
+    #     indicator exists to carry.
+    #
+    # So the pill now answers the question a reader is actually asking: how
+    # well is the text in front of me carried by the provision it cites? What
+    # the gate REMOVED is reported separately -- the UI already prints the
+    # dropped count and quotes what went -- rather than being folded into one
+    # number where a reader cannot tell the two apart.
+    #
+    # `entailed_fraction` keeps the strict measure available for anyone who
+    # wants it. Nothing is hidden; the two numbers just stopped being averaged
+    # into one that meant neither.
+    grounded = (sum(scores) / len(scores)) if scores else 0.0
     return " ".join(kept), round(grounded, 3), dropped
+
+
+def entailed_fraction(scores: list[float]) -> float:
+    """The strict measure: what share of shown sentences are fully entailed.
+
+    Kept as a separate number rather than as the headline, for the reasons in
+    verify_against_spans. A high mean with a low fraction means the answer is
+    broadly traceable but paraphrases loosely; both facts are worth having.
+    """
+    if not scores:
+        return 0.0
+    return round(sum(1 for s in scores if s >= ENTAILED) / len(scores), 3)
 
 
 def abstention_text(lang: Language, reason: str) -> str:

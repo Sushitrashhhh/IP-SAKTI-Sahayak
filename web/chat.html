@@ -233,6 +233,44 @@
   .bubble p { margin:0 0 11px; white-space:pre-wrap; }
   .bubble p:last-child { margin-bottom:0; }
 
+  /* A referral packet, a graph walk and an orchestrated answer are all
+     LAID OUT documents — indentation carries meaning in each of them, and
+     splitting them into <p> on blank lines throws that away. They render as
+     preformatted text, which is also what the user is going to copy. */
+  .plain {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:11.5px;
+    line-height:1.62; white-space:pre-wrap; word-break:break-word;
+    margin:0; color:var(--ink);
+  }
+  .copybar {
+    display:flex; justify-content:flex-end; margin-top:10px;
+  }
+  .copybar button {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:10px;
+    letter-spacing:.1em; text-transform:uppercase; cursor:pointer;
+    background:transparent; color:var(--muted);
+    border:1px solid var(--line); border-radius:3px; padding:5px 10px;
+  }
+  .copybar button:hover { color:var(--ink); border-color:var(--accent); }
+
+  /* The orchestrator's plan and trace. Collapsed by default — an agent has to
+     be inspectable, but it should not shout its plumbing at every reader. */
+  .trace { margin-top:14px; border-top:1px solid var(--line-soft);
+           padding-top:11px; }
+  .trace summary {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:10px;
+    letter-spacing:.12em; text-transform:uppercase; color:var(--muted);
+    cursor:pointer;
+  }
+  .trace ol { margin:10px 0 0; padding-left:20px; }
+  .trace li { margin-bottom:9px; font-size:12px; }
+  .trace .tool {
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:10.5px;
+    letter-spacing:.06em; text-transform:uppercase;
+  }
+  .trace .why { color:var(--muted); font-size:11.5px; display:block;
+                margin-top:2px; }
+
   /* ---------------------------------------------------------------- meta -- */
   .meta {
     display:flex; gap:7px; flex-wrap:wrap; margin-top:14px;
@@ -713,6 +751,9 @@ const SUGGESTIONS = [
   "I am a vaidya, do I need to inform the state biodiversity board",
   "क्या मैं गिलोय का पेटेंट करा सकता हूँ",
   "what is the EPO opposition period",
+  "how does the Nagoya Protocol connect to the Biological Diversity Act",
+  "what does the Nagoya Protocol require and what must I do in India " +
+    "under the Biological Diversity Act",
 ];
 
 const thread = document.getElementById('thread');
@@ -734,9 +775,15 @@ try {
 fetch('/api/health').then(r => r.json()).then(h => {
   const st = document.getElementById('status');
   const model = h.ollama && h.ollama.running ? h.ollama.model : 'extractive only';
+  // Say plainly whether anything typed here can leave the machine. Bhashini is
+  // the only path that sends text off-box, it is off unless someone configured
+  // it, and a user deciding whether to describe a proprietary formulation is
+  // entitled to know which of the two states they are in before they type.
+  const reach = (h.bhashini && h.bhashini.enabled)
+    ? 'translation via Bhashini' : 'runs offline';
   st.innerHTML =
     `<span class="dot"></span>${h.provisions} provisions · ${h.verified}/${h.rules} rules verified` +
-    `<br>${esc(model)} · ${h.offline ? 'runs offline' : 'network backend'}`;
+    `<br>${esc(model)} · ${esc(reach)}`;
   if (!(h.ollama && h.ollama.running)) st.classList.add('bad');
 }).catch(() => {
   const st = document.getElementById('status');
@@ -761,15 +808,68 @@ function addUser(text) {
   scroll();
 }
 
+// Intents whose reply is a laid-out document rather than prose. Indentation
+// carries meaning in all three, and the referral is meant to be copied whole.
+const LAID_OUT = new Set(['ESCALATE', 'GRAPH', 'ORCHESTRATE']);
+
+function traceBlock(t) {
+  // The orchestrator's plan and what each step actually did. An agent whose
+  // steps the user cannot inspect is one they have to take on trust, and this
+  // system's whole argument is that nothing has to be taken on trust.
+  const d = document.createElement('details');
+  d.className = 'trace';
+  const s = document.createElement('summary');
+  s.textContent = `plan · ${t.plan.length} step(s) · ${t.elapsed}s`;
+  d.appendChild(s);
+  const ol = document.createElement('ol');
+  t.plan.forEach((p, i) => {
+    const r = t.steps[i] || {};
+    const li = document.createElement('li');
+    const bits = [];
+    if (r.layer) bits.push(r.layer);
+    if (r.groundedness !== null && r.groundedness !== undefined) {
+      bits.push('g ' + Number(r.groundedness).toFixed(2));
+    }
+    if (r.abstained) bits.push('abstained');
+    if (r.elapsed !== undefined) bits.push(r.elapsed + 's');
+    li.innerHTML = `<span class="tool">${esc(p.tool)}</span>` +
+      (bits.length ? ' · ' + esc(bits.join(' · ')) : '') +
+      `<span class="why">${esc(p.why)}</span>` +
+      (r.backend ? `<span class="why">${esc(r.backend)}</span>` : '');
+    ol.appendChild(li);
+  });
+  d.appendChild(ol);
+  return d;
+}
+
 function addBot(data) {
   const m = el('div', 'msg bot');
   const b = el('div', 'bubble');
   b.appendChild(el('div', 'who', 'sakti · ' + data.intent));
   if (data.layer) b.appendChild(layerBadge(data.layer));
 
-  data.text.split('\n\n').forEach(par => {
-    if (par.trim()) b.appendChild(el('p', null, par));
-  });
+  // Laid-out replies keep their layout. See the .plain rule for why.
+  if (LAID_OUT.has(data.intent)) {
+    const pre = el('pre', 'plain', data.text);
+    b.appendChild(pre);
+    const bar = el('div', 'copybar');
+    const cp = document.createElement('button');
+    cp.type = 'button';
+    cp.textContent = 'copy';
+    cp.onclick = () => {
+      navigator.clipboard.writeText(data.text).then(
+        () => { cp.textContent = 'copied'; },
+        () => { cp.textContent = 'select and copy'; });
+    };
+    bar.appendChild(cp);
+    b.appendChild(bar);
+  } else {
+    data.text.split('\n\n').forEach(par => {
+      if (par.trim()) b.appendChild(el('p', null, par));
+    });
+  }
+
+  if (data.trace) b.appendChild(traceBlock(data.trace));
 
   if (data.taxa && data.taxa.length) {
     const t = el('div', 'taxa');
@@ -845,6 +945,16 @@ function addBot(data) {
     b.appendChild(c);
   }
 
+  // Say what a pronoun was resolved to. The system guessed which earlier
+  // question you meant, and a guess you cannot see is a guess you cannot
+  // correct.
+  if (data.followup_of) {
+    b.insertBefore(
+      el('div', 'guard', 'Read as a follow-up to: “' +
+         data.followup_of + '”'),
+      b.children[1] || null);
+  }
+
   // Say when the wording is a quotation by design rather than by failure.
   if (data.guard) {
     b.appendChild(el('div', 'guard', 'Quoted, not paraphrased — ' + data.guard));
@@ -862,8 +972,18 @@ function addBot(data) {
   if (data.abstained) {
     meta.appendChild(el('span', 'pill abstain', 'abstained — no authority'));
   } else if (data.groundedness !== null && data.groundedness !== undefined) {
-    meta.appendChild(el('span', 'pill',
-      'groundedness ' + data.groundedness.toFixed(2)));
+    // Two separate facts, shown separately. Groundedness says how well the
+    // text you are reading is carried by the provision it cites; the drop
+    // count says what the gate took out before you saw it. Folding them into
+    // one number told you neither.
+    const g = el('span', 'pill', 'groundedness ' + data.groundedness.toFixed(2));
+    g.title = 'Mean entailment of the sentences shown, against the spans of ' +
+      'the cited provisions. A traceability score, not a correctness score.';
+    meta.appendChild(g);
+    if (data.dropped && data.dropped.length) {
+      meta.appendChild(el('span', 'pill',
+        data.dropped.length + ' dropped by the gate'));
+    }
   }
   if (data.concept) meta.appendChild(el('span', 'pill', data.concept));
   if (data.background) meta.appendChild(el('span', 'pill', 'background, not law'));
