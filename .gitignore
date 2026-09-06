@@ -33,3 +33,11 @@ venv/
 docs/*.png
 docs/*.svg
 docs/*.pdf
+
+# Working documents, kept on disk and out of the repo. These are for the team
+# and for whichever AI tool is driving, not for anyone cloning the project:
+#   <Project>_instructions.md   the per-project agent addendum
+#   *-problem-statement-alignment.md, *-demo-script.md   internal working notes
+*_instructions.md
+*-problem-statement-alignment.md
+*-demo-script.md

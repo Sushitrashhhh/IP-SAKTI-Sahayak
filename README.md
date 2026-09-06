@@ -9,33 +9,36 @@ obligations and fixes for your own facts.
 
 ## Documentation
 
-Two PDFs, and the difference between them matters:
+The written documentation is **generated, not committed** — every count in it
+is read from the running system at build time rather than typed into the prose,
+so a stale figure is impossible by construction and a checked-in copy would
+only be a snapshot that disagrees with the code. Build it:
 
-- **[IP-SAKTI-Sahayak-presentation-briefing.pdf](IP-SAKTI-Sahayak-presentation-briefing.pdf)**
-  — **13 pages.** The pitch, the six numbers to memorise, the architecture on
-  one page, the demo run-sheet with the line to say at each step, the fifteen
-  questions judges actually ask, and the limitations to volunteer before
-  they're found. This is the one the team reads.
-- **[IP-SAKTI-Sahayak-technical-and-evaluation-documentation.pdf](IP-SAKTI-Sahayak-technical-and-evaluation-documentation.pdf)**
-  — 61 pages. Every module, every design decision and the failure that forced
-  it, the full coverage audit. This is for the judge who digs, not for the
-  night before.
+```bash
+python samhita/ingest.py                        # the corpus everything reads
 
-**Slide diagrams**, 16:9, in `docs/` as `.svg` (sharp at any size in
-PowerPoint 2016+ / Google Slides), `.png` (300 dpi) and `.pdf`:
+python scripts/build_briefing_pdf.py            # 13 pages — the pitch
+python scripts/build_documentation_pdf.py       # 63 pages — the full record
+python scripts/build_architecture_diagrams.py   # three 16:9 slide diagrams
+python scripts/build_presentation_flow_diagram.py
+```
 
-- `architecture-system-layers` — the four layers, with the one amber box
-  showing where a language model is allowed to touch anything
-- `architecture-request-flow` — the ASK and COMPILE paths side by side, with
-  the three points where a request ends *before* the model is called
-- `architecture-trust-gates` — why a fabricated citation is structurally
-  impossible, and the one failure the gate cannot catch
-
-Rebuild any of it with `python scripts/build_briefing_pdf.py`,
-`python scripts/build_documentation_pdf.py` or
-`python scripts/build_architecture_diagrams.py`. Every count in all of them is
-read from the running system at build time rather than typed into the prose, so
-none of it can quietly disagree with the code.
+- **Presentation briefing** — the pitch, the numbers to memorise, the
+  architecture on one page, the demo run-sheet with the line to say at each
+  step, the questions judges actually ask, and the limitations to volunteer
+  before they are found.
+- **Technical and evaluation documentation** — every module, every design
+  decision and the failure that forced it, the full coverage audit. For the
+  reader who digs.
+- **Diagrams** land in `docs/` as `.svg` (sharp at any size in PowerPoint
+  2016+ / Google Slides), `.png` (300 dpi) and `.pdf`:
+  `architecture-system-layers` (the four layers, with the one amber box
+  showing where a language model may touch anything),
+  `architecture-request-flow` (the ASK and COMPILE paths side by side, with
+  the three points where a request ends *before* the model is called),
+  `architecture-trust-gates` (why a fabricated citation is structurally
+  impossible, and the one failure the gate cannot catch), and
+  `presentation-pipeline-flow` (the pipeline as a flowchart).
 
 ## Two ways in
 
@@ -723,9 +726,9 @@ Bhashini translation available, off unless configured
    §PROVISION_VERIFICATION pass.
 3. **PRAMANA upgrade** — swap the lexical coverage path in `entailment_score`
    for a cross-encoder NLI model and tune the thresholds on a labelled set.
-4. **Grow the curated graph links.** Eight treaty-to-domestic links are
-   anchor-verified; Madrid, Hague, Budapest and the EU THMPD route are the
-   next four, and each needs its corpus ingested first.
+4. **Grow the curated graph links.** Thirteen are anchor-verified; Madrid,
+   Hague, Budapest and the EU THMPD route are the next four, and each needs its
+   corpus ingested first.
 5. **KAVACH** — sealed mode and the on-prem compose file.
 
 ---

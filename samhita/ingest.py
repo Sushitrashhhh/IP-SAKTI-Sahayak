@@ -139,9 +139,9 @@ SOURCES: list[Source] = [
     # authority under the Drugs and Cosmetics Act. vargikarana/ has always
     # been able to CLASSIFY a formulation into that category; until these
     # sources were ingested it could not CITE the instrument that governs it,
-    # so the answer had to declare its own authority missing. That is the gap
-    # SIH26045-problem-statement-alignment.md recorded as "Ayurveda-Aahara is
-    # classified but not cited".
+    # so the answer had to declare its own authority missing -- the category
+    # was identified and its posture stated, and the answer said out loud that
+    # the FSSAI regulation was not in the corpus. Ingesting these closed it.
     #
     # The Ayurveda Aahara notification is a bilingual gazette: the Hindi text
     # runs first and the English begins on page 15. Ingesting from page 0
@@ -885,8 +885,7 @@ def commencement_dates(notes: list[str]) -> list[str]:
     So `in_force()` currently passes everything, and the temporal filter is
     scaffolding rather than a working guarantee. Closing that gap needs
     provision-level commencement data, not a better regex over footnotes; it
-    is recorded in SIH26045-problem-statement-alignment.md as an open item
-    rather than papered over here.
+    is left as a stated open item rather than papered over here.
     """
     out = []
     for n in notes:

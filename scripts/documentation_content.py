@@ -394,9 +394,9 @@ AYUSH primers &mdash; rank-separated as background, never citable as law.</p>
 <p><b>Named by the PS and not yet ingested:</b> the Designs Rules 2001;
 the Madrid, Hague and Budapest treaties; EU
 Directive 2004/24/EC; case law; and live registry records. Each is a public
-document, and adding one is a registry entry plus a re-ingest &mdash; the exact
-source for every gap is listed in the repository's alignment document. Chapter
-20 states what that absence currently costs.</p>
+document, and adding one is a registry entry in
+<code>samhita/ingest.py</code> plus a re-ingest. Chapter 20 states what that
+absence currently costs.</p>
 
 <div class="warn">
 <p class="last"><b>How a gap gets closed, and how it does not.</b> Until the
